@@ -35,6 +35,19 @@ local function lookRay()
     return GetWorldCoordFromScreenCoord(sx + 0.0, sy + 0.0)
 end
 
+--- The surface point under the mouse as { x, y, z }, or nil. flags = what counts as a surface
+--- (shape test flags), ignore = an entity the ray passes through.
+function PL.Probe(flags, ignore)
+    local from, dir = lookRay()
+    if not from or not dir or (dir.x == 0.0 and dir.y == 0.0 and dir.z == 0.0) then return nil end
+    local far = Config.Placer.Distance
+    local probe = StartExpensiveSynchronousShapeTestLosProbe(from.x, from.y, from.z,
+        from.x + dir.x * far, from.y + dir.y * far, from.z + dir.z * far, flags, ignore or 0, 7)
+    local status, found, c = GetShapeTestResult(probe)
+    if status == 2 and (found == true or found == 1) and c then return { c.x, c.y, c.z } end
+    return nil
+end
+
 local function unghost()
     for e in pairs(ghosts) do
         if DoesEntityExist(e) then ResetEntityAlpha(e) end
@@ -61,6 +74,8 @@ function PL.Start(ids)
         if same then return true end
     end
     Cine.Gizmo.Stop()
+    Cine.Motion.PickStop()
+    Cine.Motion.Reset()
 
     local anchor = list[1]
     members = {}
@@ -142,17 +157,7 @@ function PL.Tick()
 
     -- what is under the mouse? The anchor itself is ignored and peds are never a surface. A group
     -- also ignores vehicles, or it would climb onto its own cars.
-    if free then
-        local from, dir = lookRay()
-        if from and dir and (dir.x ~= 0.0 or dir.y ~= 0.0 or dir.z ~= 0.0) then
-            local far = cfg.Distance
-            local probe = StartExpensiveSynchronousShapeTestLosProbe(from.x, from.y, from.z,
-                from.x + dir.x * far, from.y + dir.y * far, from.z + dir.z * far,
-                #members > 1 and 17 or 19, A.GetEntity(PL.id) or 0, 7)
-            local status, found, c = GetShapeTestResult(probe)
-            if status == 2 and (found == true or found == 1) and c then hit = { c.x, c.y, c.z } end
-        end
-    end
+    if free then hit = PL.Probe(#members > 1 and 17 or 19, A.GetEntity(PL.id) or 0) or hit end
 
     -- the anchor stands on the point; the others keep their place, turned with the formation
     local anchor = members[1]

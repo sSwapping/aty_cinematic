@@ -133,11 +133,11 @@ local function tickOrbit(dt, ctx, dof)
         mr = (pressed(K.Right) and 1.0 or 0.0) - (pressed(K.Left) and 1.0 or 0.0)
         mu = (pressed(K.Up) and 1.0 or 0.0) - (pressed(K.Down) and 1.0 or 0.0)
         -- wheel = radius (the camera slides toward / away from the pivot)
-        if not ctx.overUi and not Cine.Placer.active then
+        if not ctx.overUi and not Cine.Placer.active and not Cine.Motion.pickId then
             if justPressed(K.ScrollUp) then orbit.dist = M.Clamp(orbit.dist / fc.SpeedStep, cfg.MinDistance, cfg.MaxDistance); any = true end
             if justPressed(K.ScrollDown) then orbit.dist = M.Clamp(orbit.dist * fc.SpeedStep, cfg.MinDistance, cfg.MaxDistance); any = true end
         end
-        local rollDir = (pressed(K.RollRight) and 1.0 or 0.0) - (pressed(K.RollLeft) and 1.0 or 0.0)
+        local rollDir = pressed(K.Slow) and 0.0 or ((pressed(K.RollRight) and 1.0 or 0.0) - (pressed(K.RollLeft) and 1.0 or 0.0)) -- Ctrl + Z is undo, not a roll
         if rollDir ~= 0.0 then orbit.roll = orbit.roll + rollDir * fc.RollRate * dt; any = true end
     end
     if orbit.spin ~= 0.0 then orbit.tyaw = orbit.tyaw + orbit.spin * dt end
@@ -197,12 +197,12 @@ local function tickFollow(dt, ctx, dof)
     follow.pitch = follow.pitch + (dp - follow.pitch) * ra
 
     local any = false
-    if not ctx.typing and not ctx.overUi and not Cine.Placer.active then
+    if not ctx.typing and not ctx.overUi and not Cine.Placer.active and not Cine.Motion.pickId then
         if justPressed(K.ScrollUp) then follow.scale = M.Clamp(follow.scale / fc.SpeedStep, 0.2, 10.0); any = true end
         if justPressed(K.ScrollDown) then follow.scale = M.Clamp(follow.scale * fc.SpeedStep, 0.2, 10.0); any = true end
     end
     if not ctx.typing then
-        local rollDir = (pressed(K.RollRight) and 1.0 or 0.0) - (pressed(K.RollLeft) and 1.0 or 0.0)
+        local rollDir = pressed(K.Slow) and 0.0 or ((pressed(K.RollRight) and 1.0 or 0.0) - (pressed(K.RollLeft) and 1.0 or 0.0)) -- Ctrl + Z is undo, not a roll
         if rollDir ~= 0.0 then follow.roll = follow.roll + rollDir * fc.RollRate * dt; any = true end
     end
 

@@ -67,6 +67,30 @@ function setShake(field, value) {
   s.shake = { ...(s.shake || {}), [field]: value }
   sendThrottled('shake_' + field, 'shotUpdate', { id: s.id, patch: { shake: { [field]: value } } })
 }
+// On top of the keyframes: the camera keeps looking at an actor, the shot fades from / to black.
+const trackOptions = computed(() => [
+  { value: '', label: t('track_none') },
+  ...project.actors.map((a) => ({ value: a.id, label: a.name })),
+])
+const track = computed(() => {
+  const s = project.shot
+  return s && s.track && project.actors.some((a) => a.id === s.track.id) ? s.track : null
+})
+function setTrack(id) {
+  const s = project.shot
+  if (!s) return
+  project.markEdit()
+  s.track = id ? { lift: 0, smooth: 0.4, ...(s.track || {}), id } : undefined
+  fetchNui('shotUpdate', { id: s.id, patch: { track: id ? { id } : false } })
+}
+function setShot(field, value, inTrack) {
+  const s = project.shot
+  if (!s) return
+  project.markEdit()
+  if (inTrack) s.track = { ...s.track, [field]: value }
+  else s[field] = value
+  sendThrottled('shot_' + field, 'shotUpdate', { id: s.id, patch: inTrack ? { track: { [field]: value } } : { [field]: value } })
+}
 function setRec(field, v) {
   project.markEdit()
   if (project.doc) project.doc.settings[field] = v
@@ -111,6 +135,23 @@ function setRec(field, v) {
         <span class="mini">{{ t('shake_note') }}</span>
       </template>
       <span v-else class="mini">{{ t('shake_need_shot') }}</span>
+    </div>
+
+    <div v-if="project.shot" class="blk">
+      <div class="blk-head">{{ t('shot_fx') }}<span class="v">{{ project.shot.name }}</span></div>
+      <div>
+        <span class="field-label">{{ t('track') }}</span>
+        <UiSelect :model-value="track ? track.id : ''" :options="trackOptions" @update:model-value="setTrack" />
+      </div>
+      <div v-if="track" class="row">
+        <UiSlider class="grow" :model-value="track.smooth" :min="0" :max="1" :step="0.05" :label="t('track_smooth')" @update:model-value="(v) => setShot('smooth', v, true)" />
+        <UiSlider class="grow" :model-value="track.lift" :min="-1" :max="2" :step="0.05" :label="t('track_lift')" :display="(v) => v.toFixed(2) + ' m'" @update:model-value="(v) => setShot('lift', v, true)" />
+      </div>
+      <div class="row">
+        <UiSlider class="grow" :model-value="project.shot.fadeIn || 0" :min="0" :max="5" :step="0.1" :label="t('fade_in')" :display="(v) => (v ? v.toFixed(1) + ' s' : t('off'))" @update:model-value="(v) => setShot('fadeIn', v)" />
+        <UiSlider class="grow" :model-value="project.shot.fadeOut || 0" :min="0" :max="5" :step="0.1" :label="t('fade_out')" :display="(v) => (v ? v.toFixed(1) + ' s' : t('off'))" @update:model-value="(v) => setShot('fadeOut', v)" />
+      </div>
+      <span class="mini">{{ t('shot_fx_hint') }}</span>
     </div>
 
     <div v-if="cfg.dof.enabled" class="blk">

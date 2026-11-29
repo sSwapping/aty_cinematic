@@ -120,6 +120,8 @@ cb('keyAdd', true, function(d)
 end)
 cb('keyUpdate', true, function(d) return { ok = St.KeyUpdate(str(d.shotId), str(d.keyId), d.patch) } end)
 cb('keyDelete', true, function(d) return { ok = St.KeyDelete(str(d.shotId), str(d.keyId)) } end)
+cb('keysShift', true, function(d) return { ok = St.KeysShift(str(d.shotId), str(d.keyId), d.t) } end)
+cb('shotRetime', true, function(d) return { ok = St.ShotRetime(str(d.id), d.duration) } end)
 -- Drop every key's own shake so the shot default applies everywhere again.
 cb('keysClearShake', true, function(d)
     local shot = St.GetShot(str(d.shotId))
@@ -278,6 +280,8 @@ cb('actorPlace', true, function(d)
     if not St.GetActor(id) then return { ok = false } end
     Cine.Session.ReleaseToRig()
     Cine.Placer.Stop(true)
+    Cine.Motion.PickStop()
+    Cine.Motion.Reset()
     return { ok = Cine.Gizmo.Start('actor', id) }
 end)
 --- Two-person emote (lists/shared.json) for exactly two peds. d = { ids = { first, second }, id,
@@ -301,6 +305,77 @@ cb('actorDrop', true, function(d)
 end)
 cb('placerStop', true, function(d) Cine.Placer.Stop(d.keep ~= false); return true end)
 
+--- Motion during a shot (client/motion.lua). movePick: point at the destination with the mouse,
+--- for one actor or a group. actorsMove: d.patch = { gait, speed, delay, path } for the actors
+--- that already have a destination, d.clear = true removes their move.
+cb('movePick', true, function(d)
+    local ids = idList(d.ids)
+    if #ids == 0 then return { ok = false } end
+    Cine.Session.ReleaseToRig()
+    return { ok = Cine.Motion.Pick(ids) }
+end)
+cb('movePickStop', true, function() Cine.Motion.PickStop(); return true end)
+cb('actorsMove', true, function(d)
+    local patch = false
+    if d.clear ~= true then
+        if type(d.patch) ~= 'table' then return { ok = false } end
+        patch = { gait = d.patch.gait, speed = d.patch.speed, delay = d.patch.delay, path = d.patch.path }
+    end
+    local n = 0
+    for _, id in ipairs(idList(d.ids)) do
+        local a = St.GetActor(id)
+        if a and a.move and St.ActorMove(id, patch) then n = n + 1 end
+    end
+    return { ok = n > 0, applied = n }
+end)
+cb('movePreview', true, function()
+    Cine.Gizmo.Stop()
+    Cine.Placer.Stop(true)
+    local ok = Cine.Motion.Start('preview')
+    if not ok then Cine.Notify(_L('move_none'), 'error') end
+    return { ok = ok }
+end)
+cb('moveReset', true, function() Cine.Motion.Reset(); return true end)
+
+--- Seats: d.veh = vehicle actor id and d.seat = first seat (-1 driver), or d.veh = false to get out.
+cb('actorsSeat', true, function(d)
+    local n = St.ActorsSeat(idList(d.ids), d.veh and str(d.veh) or false, d.seat)
+    return { ok = n > 0, seated = n }
+end)
+cb('actorsHidden', true, function(d) return { ok = St.ActorsHidden(idList(d.ids), d.on == true) > 0 } end)
+--- The current shot gets its own staging (d.on) or shows the common one again.
+cb('shotLayout', true, function(d) return { ok = St.ShotLayout(str(d.id), d.on == true) } end)
+
+-- Undo / redo, play every shot -----------------------------------------------------------------------
+
+cb('undo', true, function()
+    local ok = Cine.History.Undo()
+    Cine.Nui.Send('state', Cine.Session.StatePayload())
+    return { ok = ok }
+end)
+cb('redo', true, function()
+    local ok = Cine.History.Redo()
+    Cine.Nui.Send('state', Cine.Session.StatePayload())
+    return { ok = ok }
+end)
+cb('playAll', true, function() return { ok = Cine.Session.PlayAll() == true } end)
+
+-- The user's own presets (client/userpresets.lua) ---------------------------------------------------
+
+cb('userPresets', true, function() return { ok = true, mine = Cine.UserPresets.Meta() } end)
+cb('userSceneSave', true, function(d)
+    local ok = Cine.UserPresets.SaveScene(str(d.name, 48))
+    return { ok = ok, mine = Cine.UserPresets.Meta() }
+end)
+cb('userMoveSave', true, function(d)
+    local ok = Cine.UserPresets.SaveMove(str(d.name, 48))
+    return { ok = ok, mine = Cine.UserPresets.Meta() }
+end)
+cb('userPresetDelete', true, function(d)
+    local ok = Cine.UserPresets.Delete(d.kind == 'scene' and 'scene' or 'move', str(d.id))
+    return { ok = ok, mine = Cine.UserPresets.Meta() }
+end)
+
 cb('lightAdd', true, function(d)
     local l = St.LightAdd(d.type)
     return { ok = l ~= nil, id = l and l.id }
@@ -320,7 +395,10 @@ cb('gizmoStop', true, function() Cine.Gizmo.Stop(); return true end)
 
 -- Ready-made moves / atmospheres / scenes (validated inside Cine.Presets) ----------------------------
 
-cb('moveApply', true, function(d) return Cine.Presets.ApplyMove(d) end)
+cb('moveApply', true, function(d)
+    if Cine.UserPresets.HasMove(str(d.id)) then return Cine.UserPresets.ApplyMove(d) end
+    return Cine.Presets.ApplyMove(d)
+end)
 cb('lookApply', true, function(d) return Cine.Presets.ApplyLook(d) end)
 cb('sceneApply', true, function(d) return Cine.Presets.ApplyScene(d) end)
 cb('sceneRemove', true, function(d) return Cine.Presets.RemoveScene(d) end)

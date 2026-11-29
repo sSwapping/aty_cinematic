@@ -79,7 +79,17 @@ function P.ApplyMove(o, from)
     }, { dur = o.dur, amount = o.amount, dir = o.dir, soft = o.soft ~= false })
     if not keys then return { ok = false } end
     if o.shake == false then shake = nil end
+    local res = P.InsertKeys(keys, shake, o)
+    res.subject = kind
+    return res
+end
 
+--- Put the keys of a camera move on the timeline: a new shot, or after the last key of the
+--- current one. keys = { { t, pos, rot, fov, ease, orbit, hold, interp, bez } }, shake = the
+--- shake it suggests (or nil), o = { mode = 'new' | 'append', name }.
+function P.InsertKeys(keys, shake, o)
+    local live = Cine.Camera.state
+    if not St.project or not live or type(keys) ~= 'table' or #keys == 0 then return { ok = false } end
     local shot = St.CurrentShot()
     local append = o.mode == 'append' and shot ~= nil and #shot.keys > 0
     if not append and (not shot or #shot.keys > 0) then
@@ -111,6 +121,7 @@ function P.ApplyMove(o, from)
         local k = keys[i]
         raws[#raws + 1] = {
             t = t0 + k.t, pos = k.pos, rot = k.rot, fov = k.fov, ease = k.ease, orbit = k.orbit,
+            hold = k.hold, interp = k.interp, bez = k.bez,
             dof = { on = d.on == true, near = d.near, far = d.far, str = d.str, target = d.target },
         }
     end
@@ -119,7 +130,7 @@ function P.ApplyMove(o, from)
     if not added or #added == 0 then return { ok = false, reason = 'max_keys' } end
     if shake and not append then St.ShotUpdate(shot.id, { shake = shake }) end
     showAt(shot, last and (last.t + last.hold) or added[1].t)
-    return { ok = true, shotId = shot.id, keys = #added, subject = kind }
+    return { ok = true, shotId = shot.id, keys = #added }
 end
 
 -- atmospheres ---------------------------------------------------------------------------------------
@@ -211,20 +222,36 @@ function P.ApplyScene(o)
         local wx, wy = toWorld(a.at[1], a.at[2])
         local g = Cine.Ground(wx, wy, gz + 3.0) or gz
         local heading = facing
-        if a.kind == 'vehicle' then
+        if a.kind == 'vehicle' or (a.h and type(a.face) ~= 'table') then
             heading = facing + (a.h or 0.0)
         elseif type(a.face) == 'table' then
             local tx, ty = toWorld(a.face[1], a.face[2])
             local _, yaw = M.DirToRot(tx - wx, ty - wy, 0.0)
             heading = yaw
         end
+        -- a saved scene can carry where the actor goes during the shot (points in the scene frame)
+        local move = nil
+        if a.move then
+            move = { pts = {}, heading = a.move.heading and ((facing + a.move.heading) % 360.0) or nil,
+                gait = a.move.gait, speed = a.move.speed, delay = a.move.delay, path = a.move.path }
+            for _, pt in ipairs(a.move.pts) do
+                local mx, my = toWorld(pt[1], pt[2])
+                move.pts[#move.pts + 1] = { mx, my, (Cine.Ground(mx, my, gz + 3.0) or gz) + (a.kind == 'vehicle' and 0.8 or 1.0) }
+            end
+        end
         raws[#raws + 1] = {
             kind = a.kind, model = a.model, name = CineSceneName(a.name, Config.Locale),
             pos = { wx, wy, g + (a.kind == 'vehicle' and 0.8 or 1.0) }, rot = { 0.0, 0.0, heading % 360.0 },
-            scenario = a.scenario, anim = a.anim, scene = tag,
+            scenario = a.scenario, anim = a.anim, props = a.props, move = move, scene = tag,
         }
     end
     local added = St.ActorsInsert(raws) or {}
+    -- ... and who sits in which vehicle (only when everyone made it onto the stage)
+    if #added == #sc.actors then
+        for i, a in ipairs(sc.actors) do
+            if a.seat and added[a.seat.n] then St.ActorsSeat({ added[i].id }, added[a.seat.n].id, a.seat.idx) end
+        end
+    end
 
     local lights = 0
     if withLights then
@@ -233,7 +260,9 @@ function P.ApplyScene(o)
             local wx, wy = toWorld(l.at[1], l.at[2])
             local wz = gz + l.at[3]
             local rot = { 0.0, 0.0, 0.0 }
-            if l.type == 'spot' and l.aim then
+            if l.rot then
+                rot = { l.rot[1], l.rot[2], (l.rot[3] + cam.rot[3]) % 360.0 }
+            elseif l.type == 'spot' and l.aim then
                 local ax, ay = toWorld(l.aim[1], l.aim[2])
                 local pitch, yaw = M.DirToRot(ax - wx, ay - wy, gz + l.aim[3] - wz)
                 rot = { pitch, 0.0, yaw }
@@ -241,7 +270,7 @@ function P.ApplyScene(o)
             local light = St.LightInsert({
                 type = l.type, name = CineSceneName(l.name, Config.Locale), pos = { wx, wy, wz }, rot = rot,
                 color = l.color, range = l.range, intensity = l.intensity, radius = l.radius or d.radius,
-                roundness = d.roundness, falloff = l.falloff or d.falloff, shadow = l.shadow == true, scene = tag,
+                roundness = l.roundness or d.roundness, falloff = l.falloff or d.falloff, shadow = l.shadow == true, scene = tag,
             })
             if light then lights = lights + 1 end
         end
@@ -261,6 +290,18 @@ function P.SceneMove(o)
     if not sc or not sc.move or not sc.cam then return { ok = false } end
     local gz = rec.pos[3]
     local toWorld = CineSceneFrame(rec.pos, rec.yaw)
+    if sc.keys then
+        -- a saved scene with its own camera: the keys it was saved with, in the scene's frame
+        local keys = {}
+        for i, k in ipairs(sc.keys) do
+            local x, y = toWorld(k.pos[1], k.pos[2])
+            keys[i] = { t = k.t, hold = k.hold, pos = { x, y, gz + k.pos[3] }, rot = { k.rot[1], k.rot[2], k.rot[3] + rec.yaw },
+                fov = k.fov, ease = k.ease, interp = k.interp, bez = k.bez }
+        end
+        local res = P.InsertKeys(keys, sc.shake, { mode = 'new', name = o.name })
+        if res.ok then St.ShotUpdate(res.shotId, { scene = rec.id }) end
+        return res
+    end
     local c, mo = sc.cam, sc.mo or {}
     local px, py = toWorld(c.at[1], c.at[2])
     local ax, ay = toWorld(c.aim[1], c.aim[2])

@@ -34,6 +34,7 @@ function I.SetClean(on)
     if on then
         Cine.Gizmo.Stop()
         Cine.Placer.Stop(true)
+        Cine.Motion.PickStop()
         I.SetCursor(false)
         I.typing = false
     end

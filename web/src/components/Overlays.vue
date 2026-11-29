@@ -141,6 +141,12 @@ onBeforeUnmount(() => clearTimeout(cleanTimer))
     <button class="ui-btn small accent" @click="fetchNui('gizmoStop')">{{ t('done') }}</button>
   </div>
 
+  <div v-if="session.state.picker && !clean" class="gizmo-hint glass ui-blocking">
+    <span>{{ t('picker_hint') }}</span>
+    <span class="mini">{{ t('picker_keys') }}</span>
+    <button class="ui-btn small ghost" @click="fetchNui('movePickStop')">{{ t('cancel') }}</button>
+  </div>
+
   <div v-if="session.state.placer && !clean" class="gizmo-hint glass ui-blocking">
     <span>{{ t('placer_hint') }}</span>
     <span class="mini">{{ t('placer_keys') }}</span>
@@ -152,6 +158,7 @@ onBeforeUnmount(() => clearTimeout(cleanTimer))
     <h3>{{ t('help') }}</h3>
     <div v-for="k in session.keys" :key="k.command" class="kv"><span>{{ k.label }}</span><kbd>{{ k.key }}</kbd></div>
     <div v-for="c in controls" :key="c" class="kv"><span>{{ t(c) }}</span></div>
+    <span class="mini">{{ t('tl_tips') }}</span>
     <span class="mini">{{ t('help_rebind') }}</span>
   </div>
 

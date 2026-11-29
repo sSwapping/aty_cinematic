@@ -199,6 +199,37 @@ Config.Actors = {
     ModelLoadTimeoutMs = 8000,
 }
 
+-- Undo / redo: how many steps are kept, and how long nothing must change before a burst of
+-- edits counts as one step.
+Config.History = { Max = 60, IdleMs = 450 }
+
+-- A shot can fade from black at its start and to black at its end (seconds, set per shot).
+Config.Fade = { Max = 10.0 }
+
+-- The user's own scene and camera move presets, kept on their computer (resource KVP).
+Config.UserPresets = { MaxScenes = 24, MaxMoves = 24, Key = 'aty_cinematic:presets' }
+
+-- Actors that move during a shot: a ped walks or runs to a point, a vehicle is driven there by a
+-- driver ped. The game's own AI does the moving, so the motion looks natural but its timing is
+-- approximate. It starts when a shot plays from its beginning (or records) and cannot be scrubbed.
+Config.Motion = {
+    MaxPoints = 8,                  -- points per actor: waypoints plus the destination
+    Gait = { walk = 1.0, run = 2.0, sprint = 3.0 },     -- move blend ratio of the ped tasks
+    VehicleSpeed = 40.0,            -- km/h of a new vehicle move
+    DriverModel = 'a_m_y_business_03',                  -- sits in every vehicle that has a move
+    -- How a vehicle finds its way (the game's driving flags): direct = a straight line to the
+    -- point, avoid = steers around cars, peds and objects off the road network, road = follows
+    -- the roads and overtakes, ignores traffic lights.
+    DriveModes = { direct = 16777216, avoid = 4194356, road = 786469 },
+    Arrive = 0.9,                   -- m: a ped this close to its destination and standing has arrived
+    PedPass = 1.6,                  -- m: a ped this close to a waypoint heads for the next one
+    VehiclePass = 8.0,              -- m: the same for a vehicle (grows with its speed)
+    StopRange = 4.0,                -- m: a vehicle brakes to stop this close to its destination
+    StuckMs = 2500,                 -- not moving for this long: give up on the leg
+    TurnMs = 700,                   -- time a ped gets to turn to its final heading
+    Color = { 105, 255, 236 },      -- routes drawn in the world
+}
+
 -- Lights -------------------------------------------------------------------------------------
 Config.Lights = {
     Max = 32,
@@ -284,6 +315,13 @@ Locales = {
         rec_aborted = 'Recording aborted, the clip was discarded.',
         scene_placed = 'Scene placed: %d actor(s), %d light(s).',
         placer_start = 'Move the mouse to place it, wheel turns it, left click drops it.',
+        move_set = 'Destination set for %d.',
+        move_none = 'Nobody has a destination yet.',
+        seat_full = 'No free seat in that vehicle.',
+        preset_saved = 'Saved as "%s".',
+        preset_need_stage = 'Nothing on stage to save: add actors or lights first.',
+        preset_need_keys = 'The shot needs at least two keyframes to be saved as a move.',
+        preset_full = 'No room for another preset: delete one first.',
         scene_removed = 'Scene removed: %d actor(s), %d light(s).',
         stage_cleared = 'Everything removed: %d actor(s), %d light(s).',
         scene_shot_deleted = 'Shot deleted. The actors of that scene are still there: Presets > Scenes > Placed removes them.',
@@ -315,6 +353,13 @@ Locales = {
         rec_aborted = 'Kayıt iptal edildi, klip silindi.',
         scene_placed = 'Sahne yerleştirildi: %d aktör, %d ışık.',
         placer_start = 'Fareyi gezdirerek yerini seç, tekerlekle çevir, sol tıkla bırak.',
+        move_set = '%d aktör için hedef ayarlandı.',
+        move_none = 'Henüz kimsenin hedefi yok.',
+        seat_full = 'O araçta boş koltuk yok.',
+        preset_saved = '"%s" olarak kaydedildi.',
+        preset_need_stage = 'Kaydedilecek bir şey yok: önce aktör ya da ışık ekle.',
+        preset_need_keys = 'Hareket olarak kaydetmek için çekimde en az iki keyframe olmalı.',
+        preset_full = 'Yeni preset için yer yok: önce birini sil.',
         scene_removed = 'Sahne kaldırıldı: %d aktör, %d ışık.',
         stage_cleared = 'Hepsi kaldırıldı: %d aktör, %d ışık.',
         scene_shot_deleted = 'Çekim silindi. O sahnenin aktörleri duruyor: Hazır > Sahne > Yerleştirilenler bölümünden kaldırabilirsin.',

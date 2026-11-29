@@ -19,6 +19,8 @@ const paths = {
   cursor: 'M5 3l14 8-6 2 4 7-3 1.5-4-7-5 4z',
   target: 'M11 2h2v5h-2zm0 15h2v5h-2zM2 11h5v2H2zm15 0h5v2h-5zM12 8a4 4 0 100 8 4 4 0 000-8z',
   copy: 'M8 3h11v13H8zM5 7h2v12h10v2H5z',
+  undo: 'M9 5l-6 6 6 6v-4h6a3 3 0 010 6h-3v2h3a5 5 0 000-10H9z',
+  redo: 'M15 5l6 6-6 6v-4H9a3 3 0 000 6h3v2H9a5 5 0 010-10h6z',
   edit: 'M4 16.5V20h3.5L18 9.5 14.5 6zM19.4 8.1l1.3-1.3a1 1 0 000-1.4l-2.1-2.1a1 1 0 00-1.4 0L15.9 4.6z',
   // emotes (Actors panel): one pictogram per kind of emote
   em_stand: "M12 2a3 3 0 110 6 3 3 0 010-6zM8 10h8a2 2 0 012 2v5h-2v5h-3v-5h-2v5H8v-5H6v-5a2 2 0 012-2z",

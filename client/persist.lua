@@ -72,6 +72,7 @@ function P.Save(silent)
     local proj = Cine.Store.project
     if not proj then Cine.Notify(_L('no_project'), 'error'); return false end
     if pendingSave then return false end
+    Cine.Store.LayoutSync()     -- the staging that is live goes into its slot before it is written
     local doc = CineSchema.Project(proj)
     if not doc then
         Cine.Nui.Send('saveResult', { ok = false, reason = 'bad_schema' })

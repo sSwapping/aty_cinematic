@@ -47,6 +47,15 @@ onMounted(() => {
   }
   window.addEventListener('keydown', swallowSpace, true)
   window.addEventListener('keyup', swallowSpace, true)
+  // Ctrl + Z undoes the last edit, Ctrl + Y (or Ctrl + Shift + Z) brings it back; a text field
+  // keeps its own undo.
+  window.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || !session.visible || typing(e.target)) return
+    const k = (e.key || '').toLowerCase()
+    if (k !== 'z' && k !== 'y') return
+    e.preventDefault()
+    fetchNui(k === 'y' || e.shiftKey ? 'redo' : 'undo')
+  })
   // Buttons must not keep focus: Space is the play/pause key mapping, a focused button would click again.
   document.addEventListener('click', (e) => {
     const b = e.target && e.target.closest ? e.target.closest('button') : null

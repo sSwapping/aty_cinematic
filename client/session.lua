@@ -27,6 +27,10 @@ function S.StatePayload()
         speed = Cine.Freecam.Speed(), smoothing = Cine.Freecam.SmoothAmount(), inertia = Cine.Freecam.Inertia(),
         pathViz = Cine.PathViz.enabled, recording = S.rec and S.rec.phase or false,
         placer = Cine.Placer.active and Cine.Placer.id or false,
+        picker = Cine.Motion.pickId or false,   -- a destination is being picked for this actor (and its group)
+        motion = Cine.Motion.mode or false,     -- 'shot' | 'preview' while actors are away from their start
+        undo = (Cine.History.Counts()), redo = select(2, Cine.History.Counts()),
+        sequence = S.seq and S.seq.index or false,  -- every shot is playing one after another: which one now
     }
 end
 
@@ -242,6 +246,7 @@ function S.Record(all)
             S.rec.phase = 'play'
             if Config.Actors.RestartOnPlay then Cine.Actors.Restart() end
             TL.Play(shot, 0.0, false, true)
+            Cine.Motion.Start('shot')
             while TL.playing or TL.preloading do
                 Wait(0)
                 watchRec()
@@ -362,6 +367,7 @@ end, false)
 --- Stop playback: playhead to 0, the free rig continues from the last pose.
 function S.Stop()
     local TL = Cine.Timeline
+    S.seq = nil
     if TL.Active() then adoptCamera() end
     TL.Stop()
     Cine.Nui.Send('playhead', { t = 0.0, playing = false })
@@ -377,14 +383,54 @@ function S.SetRig(mode, targetId)
     return ok, why
 end
 
-function S.Play(shotId, from, loop)
+function S.Play(shotId, from, loop, noPreload)
     local shot = Cine.Store.GetShot(shotId or Cine.Store.shotId)
     if not shot then return false end
     Cine.Gizmo.Stop()
     Cine.Placer.Stop(true)
-    local ok = Cine.Timeline.Play(shot, from, loop == nil and shot.loop or loop)
-    if ok and Config.Actors.RestartOnPlay and (from or 0.0) <= 0.05 then Cine.Actors.Restart() end
+    Cine.Motion.PickStop()
+    Cine.Store.LayoutFor(shot.id)
+    local ok = Cine.Timeline.Play(shot, from, loop == nil and shot.loop or loop, noPreload)
+    local fromStart = (from or 0.0) <= 0.05
+    if ok and Config.Actors.RestartOnPlay and fromStart then Cine.Actors.Restart() end
+    -- actors only move when the shot plays from its start: the game's AI cannot be scrubbed
+    if ok and fromStart then Cine.Motion.Start('shot') else Cine.Motion.Reset() end
     return ok
+end
+
+--- Play every shot that has a camera move, one after another with a straight cut (the fades of
+--- the shots make it a dip to black). Pause, stop or Space ends it.
+function S.PlayAll()
+    if S.seq or S.rec or not S.active then return false end
+    local St, TL = Cine.Store, Cine.Timeline
+    if not St.project then return false end
+    local shots = {}
+    for _, sh in ipairs(St.project.shots) do
+        if #sh.keys >= 2 and TL.Duration(sh) > 0.0 then shots[#shots + 1] = sh end
+    end
+    if #shots == 0 then Cine.Notify(_L('need_keys'), 'error'); return false end
+    local token = S.token
+    local seq = { index = 0, total = #shots }
+    S.seq = seq
+    CreateThread(function()
+        for i, shot in ipairs(shots) do
+            if S.token ~= token or S.seq ~= seq then return end
+            seq.index = i
+            -- select and start in one go: no frame in between shows the rig camera
+            if St.shotId ~= shot.id then St.ShotSelect(shot.id) end
+            if not St.GetShot(shot.id) or not S.Play(shot.id, 0.0, false, i > 1) then break end
+            St.PushNow()
+            repeat
+                Wait(0)
+                if S.token ~= token or S.seq ~= seq then return end
+            until not TL.playing and not TL.preloading
+            if TL.t < TL.Duration(shot) - 0.05 then break end   -- paused or stopped by the user
+        end
+        if S.seq == seq then S.seq = nil end
+        if S.token == token then Cine.Nui.Send('state', S.StatePayload()) end
+    end)
+    Cine.Nui.Send('state', S.StatePayload())
+    return true
 end
 
 function S.TogglePlay()
@@ -478,6 +524,8 @@ local function frame(token)
             cam, env = nil, nil
         end
     end
+    -- the shot keeps looking at an actor: the keys give the position, the actor the direction
+    if cam and shot.track then Cine.ShotFx.Track(shot, cam, TL.t, dt) else Cine.ShotFx.Reset() end
     if not cam then
         local any
         cam, any = Cine.Rigs.Tick(dt, I, S.dof)
@@ -496,6 +544,13 @@ local function frame(token)
     Cine.Actors.Highlight((not I.clean) and not TL.playing and not S.rec)
     Cine.Gizmo.Tick()
     Cine.Placer.Tick()
+    Cine.Motion.Tick()
+    Cine.Motion.Draw((not I.clean) and not TL.playing and not S.rec)
+    -- fades of the shot; not on the last frame of a shot that just sits there after playing
+    if shot and TL.Active() then
+        local dur = TL.Duration(shot)
+        if TL.playing or S.seq or S.rec or TL.t < dur - 0.001 then Cine.ShotFx.Fade(shot, TL.t, dur) end
+    end
 
     Cine.Hud.Tick()
     if Config.Session.HidePlayer then SetEntityLocallyInvisible(ped) end
@@ -504,6 +559,7 @@ local function frame(token)
     end
 
     Cine.Persist.Tick()
+    Cine.History.Tick(now)
     St.Flush(now)
     sendReadouts(cam, now)
     -- last: it evaluates the timeline into its own tables, after everything that reads cam
@@ -629,6 +685,7 @@ end
 function S.Close(reason)
     if not S.opened or S.closing then return end
     S.closing = true
+    S.seq = nil
     if S.rec then step('rec', S.RecordAbort); Cine.Notify(_L('rec_aborted'), 'error') end
     S.active = false
     S.token = S.token + 1 -- invalidates the loop and every pending thread of this session
@@ -639,6 +696,7 @@ function S.Close(reason)
     end
     step('gizmo', Cine.Gizmo.Stop)
     step('placer', Cine.Placer.Stop, true)
+    step('motion', Cine.Motion.PickStop)
     step('timeline', Cine.Timeline.Reset)
     step('env', Cine.Env.Restore)
     step('actors', Cine.Actors.DespawnAll)

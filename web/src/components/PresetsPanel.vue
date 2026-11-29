@@ -4,7 +4,7 @@
 // lives in the footer below (what it does, its few settings, the one button). The footer never
 // scrolls away, so the action is always in the same place.
 // The lists come from Lua (setup payload); names and descriptions are in the locale tables.
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useSession } from '@/stores/session'
 import { useProject } from '@/stores/project'
 import { useUi } from '@/stores/ui'
@@ -22,6 +22,31 @@ const presets = computed(() => session.config.presets || EMPTY)
 const tabs = ['moves', 'scenes', 'looks']
 const inGroup = (list, g) => list.filter((x) => x.group === g)
 
+// The user's own presets (kept on their computer): listed under "Mine" in the moves and scenes
+// tabs, saved from the current shot / from what is on stage.
+const mine = computed(() => ui.mine)
+const setMine = (res) => { if (res && res.mine) ui.mine = { scenes: res.mine.scenes || [], moves: res.mine.moves || [] } }
+onMounted(async () => setMine(await fetchNui('userPresets')))
+const allMoves = computed(() => [...presets.value.moves, ...mine.value.moves])
+const allScenes = computed(() => [...presets.value.scenes, ...mine.value.scenes])
+const moveName = (m) => (m.own ? m.name : t('mv_' + m.id))
+const sceneName = (s) => (s.own ? s.name : t('sc_' + s.id))
+const newName = ref('')
+async function saveMine(kind) {
+  if (busy.value) return
+  busy.value = true
+  const res = await fetchNui(kind === 'scene' ? 'userSceneSave' : 'userMoveSave', { name: newName.value.trim() })
+  busy.value = false
+  setMine(res)
+  if (res.ok) newName.value = ''
+}
+async function deleteMine(kind, id) {
+  if (busy.value) return
+  busy.value = true
+  setMine(await fetchNui('userPresetDelete', { kind, id }))
+  busy.value = false
+}
+
 // What a move turns around / the focus goes to: an actor, or whatever the camera looks at.
 const targetOptions = computed(() => [
   { value: '', label: t('pr_target_view') },
@@ -33,16 +58,16 @@ const busy = ref(false)
 
 // camera moves ---------------------------------------------------------------------------------
 const moveParams = reactive({})
-watch(() => presets.value.moves, (list) => {
-  list.forEach((m) => { if (!moveParams[m.id]) moveParams[m.id] = { dur: m.dur, amount: m.amt.def, dir: 1, soft: true, shake: true } })
+watch(allMoves, (list) => {
+  list.forEach((m) => { if (!moveParams[m.id]) moveParams[m.id] = { dur: m.dur, amount: m.amt ? m.amt.def : 1, dir: 1, soft: true, shake: true } })
 }, { immediate: true })
-const selMove = computed(() => presets.value.moves.find((m) => m.id === ui.presetMove) || presets.value.moves[0] || null)
+const selMove = computed(() => allMoves.value.find((m) => m.id === ui.presetMove) || allMoves.value[0] || null)
 const mp = computed(() => (selMove.value ? moveParams[selMove.value.id] : null))
 const moveMode = ref('new')
 const moveNote = ref('')
 const canAppend = computed(() => !!(project.shot && project.shot.keys.length))
 const fmtAmount = (v) => {
-  const unit = selMove.value ? selMove.value.amt.unit : 'x'
+  const unit = selMove.value && selMove.value.amt ? selMove.value.amt.unit : 'x'
   if (unit === 'deg') return v.toFixed(0) + '°'
   if (unit === 'pct') return '%' + v.toFixed(0)
   return v.toFixed(1) + '×'
@@ -58,7 +83,7 @@ async function applyMove() {
   busy.value = true
   const res = await fetchNui('moveApply', {
     id: m.id, dur: p.dur, amount: p.amount, dir: p.dir, soft: p.soft, shake: p.shake,
-    mode: canAppend.value ? moveMode.value : 'new', target: target.value || undefined, name: t('mv_' + m.id),
+    mode: canAppend.value ? moveMode.value : 'new', target: target.value || undefined, name: moveName(m),
   })
   busy.value = false
   moveNote.value = res.ok ? t('pr_move_done', res.keys) : t('pr_failed')
@@ -66,7 +91,7 @@ async function applyMove() {
 }
 
 // scenes ---------------------------------------------------------------------------------------
-const selScene = computed(() => presets.value.scenes.find((s) => s.id === ui.presetScene) || presets.value.scenes[0] || null)
+const selScene = computed(() => allScenes.value.find((s) => s.id === ui.presetScene) || allScenes.value[0] || null)
 const sceneOpt = reactive({ lights: true, look: false, clear: false })
 const sceneNote = ref('')
 const sceneSub = (s) => [s.peds && t('sc_peds', s.peds), s.vehicles && t('sc_vehicles', s.vehicles), s.lights && t('sc_lightsn', s.lights)].filter(Boolean).join(' · ')
@@ -91,8 +116,10 @@ const placed = computed(() => {
   const seen = {}
   return ((project.doc && project.doc.scenes) || []).map((s) => {
     seen[s.preset] = (seen[s.preset] || 0) + 1
-    const def = presets.value.scenes.find((x) => x.id === s.preset)
-    return { id: s.id, label: t('sc_' + s.preset) + (seen[s.preset] > 1 ? ' ' + seen[s.preset] : ''), hasCam: !!(def && def.move) }
+    const def = allScenes.value.find((x) => x.id === s.preset)
+    // a scene placed from a preset of the user's that was deleted since: it can still be removed
+    const name = def ? sceneName(def) : s.preset.startsWith('u_') ? t('mine_gone') : t('sc_' + s.preset)
+    return { id: s.id, label: name + (seen[s.preset] > 1 ? ' ' + seen[s.preset] : ''), hasCam: !!(def && def.move) }
   })
 })
 const stageCount = computed(() => project.actors.length + project.lights.length)
@@ -158,16 +185,24 @@ async function applyLook(l) {
             <button v-for="m in inGroup(presets.moves, g)" :key="m.id" class="tile" :class="{ sel: selMove && selMove.id === m.id }" @click="pickMove(m)">{{ t('mv_' + m.id) }}</button>
           </div>
         </template>
+        <span class="grp">{{ t('mvg_mine') }}</span>
+        <div v-if="mine.moves.length" class="tile-grid">
+          <button v-for="m in mine.moves" :key="m.id" class="tile" :class="{ sel: selMove && selMove.id === m.id }" @click="pickMove(m)">{{ m.name }}</button>
+        </div>
+        <div class="row">
+          <input v-model="newName" class="cine-input" maxlength="48" :placeholder="t('mine_name')" />
+          <button class="ui-btn small ghost" :disabled="busy || !project.shot || project.shot.keys.length < 2" @click="saveMine('move')">{{ t('mine_save_move') }}</button>
+        </div>
       </div>
       <div v-if="selMove && mp" class="p-foot">
-        <div class="foot-head"><span class="t">{{ t('mv_' + selMove.id) }}</span><span class="d">{{ t('mvd_' + selMove.id) }}</span></div>
-        <div class="field-row">
+        <div class="foot-head"><span class="t">{{ moveName(selMove) }}</span><span class="d">{{ selMove.own ? t('mine_move_desc', selMove.keys) : t('mvd_' + selMove.id) }}</span></div>
+        <div v-if="!selMove.own" class="field-row">
           <span class="field-label">{{ t('pr_target') }}</span>
           <UiSelect class="grow" up :model-value="target" :options="targetOptions" @update:model-value="(v) => (ui.presetTarget = v)" />
         </div>
         <div class="row">
           <UiSlider v-model="mp.dur" class="grow" :min="1" :max="30" :step="0.5" :label="t('pr_duration')" :display="(v) => v.toFixed(1) + ' s'" />
-          <UiSlider v-model="mp.amount" class="grow" :min="selMove.amt.min" :max="selMove.amt.max" :step="selMove.amt.step" :label="t('pr_amount_' + selMove.amt.unit)" :display="fmtAmount" />
+          <UiSlider v-if="selMove.amt" v-model="mp.amount" class="grow" :min="selMove.amt.min" :max="selMove.amt.max" :step="selMove.amt.step" :label="t('pr_amount_' + selMove.amt.unit)" :display="fmtAmount" />
         </div>
         <div v-if="selMove.dir || canAppend" class="row">
           <div v-if="selMove.dir" class="pill-group grow">
@@ -179,11 +214,12 @@ async function applyLook(l) {
             <button :class="{ on: moveMode === 'append' }" @click="moveMode = 'append'">{{ t('pr_mode_append') }}</button>
           </div>
         </div>
-        <div class="row wrap">
+        <div v-if="!selMove.own" class="row wrap">
           <button class="opt" :class="{ on: mp.soft }" :aria-pressed="mp.soft" @click="mp.soft = !mp.soft">{{ t('pr_soft') }}</button>
           <button v-if="selMove.shake" class="opt" :class="{ on: mp.shake }" :aria-pressed="mp.shake" @click="mp.shake = !mp.shake">{{ t('pr_shake_short') }}</button>
         </div>
         <button class="ui-btn accent" :disabled="busy || !project.doc" @click="applyMove">{{ t('pr_apply') }}</button>
+        <button v-if="selMove.own" class="ui-btn small ghost" :disabled="busy" @click="deleteMine('move', selMove.id)">{{ t('mine_delete') }}</button>
         <span v-if="moveNote" class="mini note">{{ moveNote }}</span>
       </div>
     </template>
@@ -200,15 +236,27 @@ async function applyLook(l) {
             </button>
           </div>
         </template>
+        <span class="grp">{{ t('mvg_mine') }}</span>
+        <div v-if="mine.scenes.length" class="tile-grid">
+          <button v-for="s in mine.scenes" :key="s.id" class="tile" :class="{ sel: selScene && selScene.id === s.id }" @click="pickScene(s)">
+            <span>{{ s.name }}</span>
+            <span class="sub">{{ sceneSub(s) }}</span>
+          </button>
+        </div>
+        <div class="row">
+          <input v-model="newName" class="cine-input" maxlength="48" :placeholder="t('mine_name')" />
+          <button class="ui-btn small ghost" :disabled="busy || !stageCount" @click="saveMine('scene')">{{ t('mine_save_scene') }}</button>
+        </div>
       </div>
       <div v-if="selScene" class="p-foot">
-        <div class="foot-head"><span class="t">{{ t('sc_' + selScene.id) }}</span><span class="d">{{ t('scd_' + selScene.id) }}</span></div>
+        <div class="foot-head"><span class="t">{{ sceneName(selScene) }}</span><span class="d">{{ selScene.own ? t(selScene.cam ? 'mine_scene_cam' : 'mine_scene_desc') : t('scd_' + selScene.id) }}</span></div>
         <div class="row wrap">
           <button class="opt" :class="{ on: sceneOpt.lights }" :aria-pressed="sceneOpt.lights" @click="sceneOpt.lights = !sceneOpt.lights">{{ t('sc_lights_short') }}</button>
           <button v-if="selScene.look" class="opt" :class="{ on: sceneOpt.look }" :aria-pressed="sceneOpt.look" @click="sceneOpt.look = !sceneOpt.look">{{ t('sc_look_short') }}: {{ t('lk_' + selScene.look) }}</button>
           <button class="opt" :class="{ on: sceneOpt.clear }" :aria-pressed="sceneOpt.clear" @click="sceneOpt.clear = !sceneOpt.clear">{{ t('sc_clear_short') }}</button>
         </div>
         <button class="ui-btn accent" :disabled="busy || !project.doc" @click="placeScene">{{ t('sc_place') }}</button>
+        <button v-if="selScene.own" class="ui-btn small ghost" :disabled="busy" @click="deleteMine('scene', selScene.id)">{{ t('mine_delete') }}</button>
         <template v-if="placed.length || stageCount">
           <div class="foot-sep" />
           <template v-if="placed.length">

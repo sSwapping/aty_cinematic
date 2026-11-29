@@ -15,6 +15,11 @@ synced to other players.
   at each one. Per-key easing, including a bezier editor.
 - Keys taken in the orbit rig travel on an arc around their pivot.
 - Camera path preview in the world.
+- A shot can keep looking at an actor: the keyframes move the camera, the actor gives the
+  direction (with adjustable lag). Fade in / fade out per shot.
+- Timeline helpers: previous / next keyframe, a shot length field that retimes the whole move,
+  Shift + drag to move a key together with every later one, double-click to add a key, Ctrl +
+  wheel zoom, fit to width, and a lane that shows when each actor sets off.
 
 **Camera shake**
 - Presets (handheld, walk, run, vehicle, action, drone) built from fractal noise.
@@ -32,7 +37,21 @@ synced to other players.
 - Peds, vehicles and a clone of yourself, placed with a gizmo or by pointing with the mouse.
 - Multi-select: move a group in formation, give everyone an emote, or deal out a mix for a crowd.
 - 87 emotes with categories, plus 12 two-person emotes (handshake, hug, punch) that start in step.
+- Movement in the shot: point at a destination and a ped walks, runs or sprints there, a vehicle
+  is driven there. Works for a whole selection in formation, with waypoints, a start delay per
+  actor and an emote on arrival.
+- Seats: put peds in a vehicle actor (the one in the driver seat drives it). With a destination
+  of their own they get out when the vehicle has arrived and walk on.
+- Staging per shot: a shot can have its own staging, so actors stand, sit, move or are hidden
+  differently from shot to shot.
 - Point and spot lights with colour, range, cone and shadows.
+
+**Workflow**
+- Undo / redo (Ctrl + Z, Ctrl + Y) for every project edit.
+- Your own presets: save the stage as a scene (actors, lights, routes, seats, the shot's camera)
+  or the current shot as a camera move, and use them again in any project. They are kept on your
+  computer.
+- Play all: every shot one after another, for a preview or a screen capture.
 
 **Output**
 - Rockstar Editor recording of one shot or every shot in a single clip, with a lead-in for the
@@ -110,6 +129,8 @@ Ready-made content lives in plain data files:
 | `lists/shared.json` | Two-person emotes |
 | `lists/peds.json`, `lists/vehicles.json` | Models offered in the Actors panel |
 
+Walking speeds, driving behaviour and the driver model are in `Config.Motion`.
+
 ## Building the interface
 
 ```bash
@@ -122,8 +143,16 @@ The build writes to `ui/`, which the resource serves.
 
 ## Known limits
 
-- Actors are static: they stand where you put them and play an emote. There is no path recording
-  for peds or vehicles.
+- Actors that move are steered by the game's own AI (path finding, driving). That looks natural,
+  but the timing is approximate and cannot be scrubbed: they move when a shot plays from its
+  start or is recorded, and stand at their start pose otherwise. There is no path recording.
+- A vehicle that has a destination gets a driver ped (`Config.Motion.DriverModel`) unless one of
+  your actors sits in the driver seat.
+- Fades are drawn by the script: they show in live playback and in a screen capture, not inside a
+  Rockstar Editor clip (the editor has its own fade tools). A cross-dissolve between two shots is
+  not possible in game; fade out plus fade in gives a dip to black.
+- Undo covers the project (shots, keys, actors, lights, scenes), not the weather and time set by
+  hand in the Environment panel.
 - The game's entity outline is deliberately not used to mark a selected actor. On a ped it
   crashes the game, so selection is drawn with lines instead.
 - The distances of the two-person emotes are estimates; the panel has a slider to adjust them.

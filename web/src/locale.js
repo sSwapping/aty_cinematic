@@ -152,6 +152,37 @@ const en = {
   emc_party: 'Party', emc_crowd: 'Crowd', emc_police: 'Police', emc_work: 'Work', emc_sport: 'Sport', emc_sit: 'Sit and lie',
   shared_emotes: 'Shared emotes', shared_gap: 'Distance between them', shared_need_two: 'Pick exactly two people for shared emotes (hug, handshake, punch).',
   shared_hint: 'The one you picked first stays, the other steps in front of it. Both start together, and again when the shot plays.',
+  // actors: motion during a shot
+  motion: 'Movement in the shot', move_pick: 'Set a destination', move_change: 'Change the destination', move_preview: 'Try it', move_reset: 'Back to start',
+  move_clear: 'Remove', move_n: '{0} with a destination', move_sum: '{0} m, about {1} s',
+  gait_walk: 'Walk', gait_run: 'Run', gait_sprint: 'Sprint', move_speed: 'Speed', move_delay: 'Sets off after',
+  path_avoid: 'Around obstacles', path_direct: 'Straight line', path_road: 'Along the road',
+  move_hint: 'Point at where it should go. When the shot plays from its start it walks or drives there.',
+  move_hint_on: 'It starts with the shot and an emote plays on arrival. The game steers, so timing is approximate.',
+  picker_hint: 'Click where they should go', picker_keys: 'Shift + click adds a waypoint. Wheel sets the heading at the end. Hold right mouse to fly.',
+  cancel: 'Cancel',
+  // timeline helpers
+  lane_actors: 'Actors', key_prev: 'Previous keyframe', key_next: 'Next keyframe', zoom_fit: 'Fit the shot to the width',
+  shot_length: 'Shot length in seconds: change it to make the whole move slower or faster',
+  tl_tips: 'Double-click the camera lane: keyframe there. Shift + drag: this key and all later ones. Wheel: scroll, Ctrl + wheel: zoom.',
+  move_late: 'Arrives after the shot ends',
+  // undo, what a shot does on top of its keys, play all
+  undo: 'Undo (Ctrl + Z)', redo: 'Redo (Ctrl + Y)',
+  shot_fx: 'This shot', track: 'The camera keeps looking at', track_none: 'Nothing: as the keyframes say', track_smooth: 'Lag', track_lift: 'Aim higher',
+  fade_in: 'Fade in', fade_out: 'Fade out',
+  shot_fx_hint: 'Looking at an actor: the keyframes move the camera, the actor gives the direction. Fades show in playback and screen capture.',
+  play_all: 'Play all', play_all_tip: 'Play every shot one after another. Fades make the cuts a dip to black.',
+  // staging per shot, hidden, seats
+  own_staging: 'This shot has its own staging', own_staging_hint: 'Where actors stand, go and sit, and who is hidden, now applies to this shot only.',
+  hide_actor: 'Hide', show_actor: 'Show', tag_hidden: 'hidden', tag_seat: 'in a vehicle',
+  seat: 'Seat in a vehicle', seat_driver: 'Driver', seat_front: 'Front', seat_rear_l: 'Rear left', seat_rear_r: 'Rear right', seat_out: 'Get out',
+  seat_hint: 'Several picked: they fill the seats from the one you click. With a destination they get out when the vehicle has arrived.',
+  // the user's own presets
+  mvg_mine: 'Mine', mine_name: 'Name', mine_save_move: 'Save this shot', mine_save_scene: 'Save the stage', mine_delete: 'Delete this preset',
+  mine_move_desc: 'Your own move with {0} keyframes. It starts where the camera is now.',
+  mine_scene_desc: 'Your own scene: actors, lights, routes and seats as you saved them.',
+  mine_scene_cam: 'Your own scene with its camera move: place it, then press Camera in the list below.',
+  mine_gone: 'Deleted preset',
 }
 
 const tr = {
@@ -307,6 +338,37 @@ const tr = {
   emc_party: 'Parti', emc_crowd: 'Kalabalık', emc_police: 'Polis', emc_work: 'İş', emc_sport: 'Spor', emc_sit: 'Oturma ve yatma',
   shared_emotes: 'İkili hareketler', shared_gap: 'Aralarındaki mesafe', shared_need_two: 'İkili hareketler (sarılma, el sıkışma, yumruk) için tam iki kişi seç.',
   shared_hint: 'İlk seçtiğin yerinde kalır, diğeri karşısına geçer. İkisi birlikte başlar; çekim oynatılınca yeniden başlar.',
+  // actors: motion during a shot
+  motion: 'Çekimde hareket', move_pick: 'Hedef göster', move_change: 'Hedefi değiştir', move_preview: 'Dene', move_reset: 'Başa al',
+  move_clear: 'Kaldır', move_n: '{0} tanesinin hedefi var', move_sum: '{0} m, yaklaşık {1} sn',
+  gait_walk: 'Yürü', gait_run: 'Koş', gait_sprint: 'Depar', move_speed: 'Hız', move_delay: 'Şu kadar sonra çıkar',
+  path_avoid: 'Engelden kaçın', path_direct: 'Düz çizgi', path_road: 'Yolu izle',
+  move_hint: 'Gideceği yeri göster. Çekim baştan oynayınca oraya yürür ya da sürer.',
+  move_hint_on: 'Çekimle birlikte başlar, varınca emote oynar. Yönü oyun bulur, bu yüzden süre yaklaşıktır.',
+  picker_hint: 'Gidecekleri yere tıkla', picker_keys: 'Shift + tık ara nokta ekler. Tekerlek varıştaki yönü ayarlar. Uçmak için sağ tıkı basılı tut.',
+  cancel: 'Vazgeç',
+  // timeline helpers
+  lane_actors: 'Aktörler', key_prev: 'Önceki keyframe', key_next: 'Sonraki keyframe', zoom_fit: 'Çekimi genişliğe sığdır',
+  shot_length: 'Çekim süresi (saniye): değiştirince bütün hareket yavaşlar ya da hızlanır',
+  tl_tips: 'Kamera şeridine çift tık: oraya keyframe. Shift + sürükle: bu ve sonraki bütün keyler. Tekerlek: kaydır, Ctrl + tekerlek: yakınlaştır.',
+  move_late: 'Çekim bittikten sonra varır',
+  // undo, what a shot does on top of its keys, play all
+  undo: 'Geri al (Ctrl + Z)', redo: 'Yinele (Ctrl + Y)',
+  shot_fx: 'Bu çekim', track: 'Kamera şuna bakmayı sürdürsün', track_none: 'Hiçbiri: keyframe\'ler ne diyorsa', track_smooth: 'Gecikme', track_lift: 'Daha yukarı bak',
+  fade_in: 'Açılış kararması', fade_out: 'Kapanış kararması',
+  shot_fx_hint: 'Aktöre bakarken kamerayı keyframe\'ler taşır, yönü aktör verir. Kararmalar oynatmada ve ekran kaydında görünür.',
+  play_all: 'Hepsini oynat', play_all_tip: 'Bütün çekimleri art arda oynatır. Kararmalar kesmeyi siyaha geçişe çevirir.',
+  // staging per shot, hidden, seats
+  own_staging: 'Bu çekimin kendi düzeni olsun', own_staging_hint: 'Aktörlerin durduğu, gittiği, oturduğu yer ve kimin gizli olduğu artık yalnızca bu çekim için geçerli.',
+  hide_actor: 'Gizle', show_actor: 'Göster', tag_hidden: 'gizli', tag_seat: 'araçta',
+  seat: 'Araç koltuğu', seat_driver: 'Sürücü', seat_front: 'Ön', seat_rear_l: 'Arka sol', seat_rear_r: 'Arka sağ', seat_out: 'İndir',
+  seat_hint: 'Birden çok seçiliyse tıkladığın koltuktan başlayarak dizilirler. Hedefleri varsa araç varınca inerler.',
+  // the user's own presets
+  mvg_mine: 'Benimkiler', mine_name: 'İsim', mine_save_move: 'Bu çekimi kaydet', mine_save_scene: 'Sahneyi kaydet', mine_delete: 'Bu preseti sil',
+  mine_move_desc: '{0} keyframe\'li kendi hareketin. Kameranın şu an olduğu yerden başlar.',
+  mine_scene_desc: 'Kendi sahnen: aktörler, ışıklar, rotalar ve koltuklar kaydettiğin gibi.',
+  mine_scene_cam: 'Kamera hareketiyle birlikte kendi sahnen: yerleştir, sonra aşağıdaki listeden Kamera\'ya bas.',
+  mine_gone: 'Silinmiş preset',
 }
 
 const tables = { en, tr }

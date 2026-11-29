@@ -167,6 +167,68 @@ function S.Key(raw, weatherSet, fallbackId)
     }
 end
 
+--- How an actor moves during a shot (Config.Motion). pts = the points it passes, the last one is
+--- its destination; a move without a point is no move.
+function S.Move(raw, kind)
+    if type(raw) ~= 'table' or type(raw.pts) ~= 'table' then return nil end
+    local pts = {}
+    for i = 1, #raw.pts do
+        if #pts >= Config.Motion.MaxPoints then break end
+        local p = S.Vec3(raw.pts[i], nil)
+        if p then pts[#pts + 1] = p end
+    end
+    if #pts == 0 then return nil end
+    local heading = nil
+    if kind ~= 'vehicle' and isNum(raw.heading) then heading = raw.heading % 360.0 end
+    return {
+        pts = pts,
+        heading = heading,                                          -- peds: heading at the destination (nil = as they arrive)
+        gait = oneOf(raw.gait, { 'walk', 'run', 'sprint' }, 'walk'),    -- peds
+        speed = S.Num(raw.speed, 5.0, 250.0, Config.Motion.VehicleSpeed), -- vehicles, km/h
+        delay = S.Num(raw.delay, 0.0, 600.0, 0.0),                  -- seconds into the shot before it sets off
+        -- kind = nil (not known here): nothing is narrowed, S.Project does that with the actor's kind
+        path = oneOf(raw.path, (kind == nil or kind == 'vehicle') and { 'avoid', 'direct', 'road' } or { 'avoid', 'direct' }, 'avoid'),
+    }
+end
+
+--- A ped sitting in a vehicle actor: { veh = actor id, idx = seat (-1 driver, 0 front passenger, ...) }.
+function S.Seat(raw)
+    if type(raw) ~= 'table' then return nil end
+    local veh = S.Id(raw.veh)
+    if not veh then return nil end
+    return { veh = veh, idx = math.floor(S.Num(raw.idx, -1, 14, 0)) }
+end
+
+--- The actor a shot's camera keeps looking at: lift = metres above its head / body, smooth = lag.
+function S.Track(raw)
+    if type(raw) ~= 'table' then return nil end
+    local id = S.Id(raw.id)
+    if not id then return nil end
+    return { id = id, lift = S.Num(raw.lift, -2.0, 3.0, 0.0), smooth = S.Num(raw.smooth, 0.0, 1.0, 0.4) }
+end
+
+--- Staging: where every actor is in one shot, { [actor id] = { pos, rot, hidden, move, seat } }.
+--- kinds = { [actor id] = kind }: entries of unknown actors are dropped (nil = keep them all).
+function S.Layout(raw, kinds)
+    if type(raw) ~= 'table' then return nil end
+    local out, n = {}, 0
+    for id, v in pairs(raw) do
+        if n >= Config.Actors.Max then break end
+        if S.Id(id) and type(v) == 'table' and (not kinds or kinds[id]) then
+            local pos = S.Vec3(v.pos, nil)
+            if pos then
+                local kind = kinds and kinds[id] or nil
+                out[id] = {
+                    pos = pos, rot = S.Vec3(v.rot, { 0.0, 0.0, 0.0 }), hidden = v.hidden == true or nil,
+                    move = S.Move(v.move, kind), seat = (kind ~= 'vehicle') and S.Seat(v.seat) or nil,
+                }
+                n = n + 1
+            end
+        end
+    end
+    return out
+end
+
 function S.Actor(raw, fallbackId)
     if type(raw) ~= 'table' then return nil end
     local kind = oneOf(raw.kind, { 'ped', 'vehicle', 'clone' }, nil)
@@ -203,6 +265,9 @@ function S.Actor(raw, fallbackId)
         scenario = (type(raw.scenario) == 'string') and ident(raw.scenario, 64) or nil,
         scene = S.Id(raw.scene), -- the placed scene this actor belongs to (nil = added by hand)
         pair = S.Id(raw.pair),   -- the other actor of a two-person emote (hug, handshake)
+        move = S.Move(raw.move, kind),
+        seat = (kind ~= 'vehicle') and S.Seat(raw.seat) or nil,  -- sits in this vehicle actor
+        hidden = raw.hidden == true or nil,                       -- not in the picture
     }
 end
 
@@ -269,6 +334,10 @@ function S.Shot(raw, weatherSet, fallbackId)
         lights = {},
         shake = S.Shake(raw.shake),
         scene = S.Id(raw.scene), -- the placed scene whose camera this shot is
+        track = S.Track(raw.track),                             -- the camera keeps looking at this actor
+        fadeIn = S.Num(raw.fadeIn, 0.0, Config.Fade.Max, 0.0),  -- seconds from black at the start
+        fadeOut = S.Num(raw.fadeOut, 0.0, Config.Fade.Max, 0.0), -- ... and to black at the end
+        layout = S.Layout(raw.layout, nil),                     -- the shot's own staging (nil = the common one)
     }
     if type(raw.keys) == 'table' then
         local used = {}
@@ -355,6 +424,38 @@ function S.Project(raw)
                 s.id = uniqueId(used, s.id, 'scn_', i)
                 doc.scenes[#doc.scenes + 1] = s
             end
+        end
+    end
+    -- seats only in vehicles that exist; staging only of actors that exist
+    local kinds = {}
+    for _, a in ipairs(doc.actors) do kinds[a.id] = a.kind end
+    local function seatOk(seat) return seat ~= nil and kinds[seat.veh] == 'vehicle' end
+    local function layout(src)
+        local l = S.Layout(src, kinds)
+        if l then
+            for _, e in pairs(l) do
+                if not seatOk(e.seat) then e.seat = nil end
+            end
+        end
+        return l
+    end
+    for _, a in ipairs(doc.actors) do
+        if not seatOk(a.seat) then a.seat = nil end
+    end
+    local custom = false
+    for _, s in ipairs(doc.shots) do
+        if s.layout then
+            s.layout = layout(s.layout)
+            custom = true
+        end
+    end
+    if custom then
+        -- the actors themselves carry the staging that is live: layoutActive says whose it is
+        -- (a shot id, nil = the common one, which is then kept in layoutDefault while a shot's own is live)
+        doc.layoutDefault = layout(raw.layoutDefault)
+        local active = S.Id(raw.layoutActive)
+        for _, s in ipairs(doc.shots) do
+            if s.id == active and s.layout then doc.layoutActive = active end
         end
     end
     return doc

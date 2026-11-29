@@ -37,6 +37,8 @@ function setRig(rig) {
       <button v-for="p in tabs" :key="p" class="tab" :class="{ on: ui.panel === p }" role="tab" @click="ui.panel = p">{{ t('panel_' + p) }}</button>
     </div>
     <div class="sep" />
+    <button class="ui-icon-btn" :disabled="!session.state.undo" :title="t('undo')" @click="fetchNui('undo')"><Icon name="undo" /></button>
+    <button class="ui-icon-btn" :disabled="!session.state.redo" :title="t('redo')" @click="fetchNui('redo')"><Icon name="redo" /></button>
     <button class="ui-icon-btn" :title="t('projects')" @click="ui.projectsOpen = true"><Icon name="folder" /></button>
     <button class="ui-btn small accent" :disabled="!project.doc || session.state.saving" @click="fetchNui('projectSave')">
       <Icon name="save" :size="12" />{{ saveLabel }}

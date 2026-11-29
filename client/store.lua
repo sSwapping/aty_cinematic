@@ -26,6 +26,22 @@ local function shallowCopy(t)
     return o
 end
 
+local function deep(v)
+    if type(v) ~= 'table' then return v end
+    local o = {}
+    for k, x in pairs(v) do o[k] = deep(x) end
+    return o
+end
+St.Deep = deep
+
+local revSeq = 1000
+--- A cache key for a shot's keys that was never used before (undo puts old keys back under the
+--- same shot id, so counting up per shot would hand out a number twice).
+local function freshRev()
+    revSeq = revSeq + 1
+    return revSeq
+end
+
 local function nextId(prefix, list)
     local max = 0
     for _, item in ipairs(list) do
@@ -88,7 +104,7 @@ function St.GetLight(id)
 end
 
 local function bumpShot(shot)
-    shot.rev = (shot.rev or 0) + 1
+    shot.rev = freshRev()
 end
 
 --- Sort keys, re-unwrap roll / yaw so each key is within +-180 of the previous one (short arc).
@@ -104,11 +120,96 @@ end
 
 -- Load / unload -------------------------------------------------------------------------------
 
+-- Staging per shot ------------------------------------------------------------------------------
+-- A shot can have its own staging: where every actor stands (or sits), where it goes, whether it
+-- is in the picture at all. The actors of the project always carry the staging that is LIVE;
+-- project.layoutActive says whose that is (a shot id, or nil = the common staging). The stagings
+-- that are not live wait in shot.layout / project.layoutDefault and are swapped in when the
+-- current shot changes.
+
+local function captureLayout(p)
+    local l = {}
+    for _, a in ipairs(p.actors) do
+        l[a.id] = { pos = copyArr(a.pos), rot = copyArr(a.rot), hidden = a.hidden, move = deep(a.move), seat = deep(a.seat) }
+    end
+    return l
+end
+
+local function anyOwnLayout(p)
+    for _, s in ipairs(p.shots) do
+        if s.layout then return true end
+    end
+    return false
+end
+
+--- Make a stored staging live: the actors take its values and the entities follow.
+local function applyLayout(p, l)
+    Cine.Motion.Reset()
+    Cine.Motion.PickStop()
+    Cine.Gizmo.Stop()
+    Cine.Placer.Stop(true)
+    for _, a in ipairs(p.actors) do
+        local s = l and l[a.id] or nil
+        if s then    -- an actor added later is not in it: it stays as it is
+            a.pos, a.rot, a.hidden, a.move, a.seat = copyArr(s.pos), copyArr(s.rot), s.hidden, deep(s.move), deep(s.seat)
+        end
+    end
+    Cine.Actors.Refresh()
+end
+
+--- Write the live staging into the slot it belongs to (before saving, copying, switching).
+function St.LayoutSync()
+    local p = St.project
+    if not p then return end
+    local shot = p.layoutActive and St.GetShot(p.layoutActive) or nil
+    if shot and shot.layout then
+        shot.layout = captureLayout(p)
+    else
+        p.layoutActive = nil
+        p.layoutDefault = anyOwnLayout(p) and captureLayout(p) or nil
+    end
+end
+
+--- Make the staging of a shot live: its own, or the common one. Does nothing when it already is.
+function St.LayoutFor(shotId)
+    local p = St.project
+    if not p then return end
+    local shot = St.GetShot(shotId)
+    local want = (shot and shot.layout) and shot.id or nil
+    if want == p.layoutActive then return end
+    St.LayoutSync()
+    p.layoutActive = want
+    applyLayout(p, want and shot.layout or p.layoutDefault)
+    pushPending = true
+end
+
+--- Give the current shot its own staging (it starts as a copy of what is on stage now), or take
+--- it away again (the shot shows the common staging). Returns ok.
+function St.ShotLayout(shotId, on)
+    local p, shot = St.project, St.GetShot(shotId)
+    if not p or not shot or shot.id ~= St.shotId then return false end
+    if on and not shot.layout then
+        p.layoutDefault = captureLayout(p)      -- what is live now is the common staging
+        shot.layout = captureLayout(p)
+        p.layoutActive = shot.id
+    elseif not on and shot.layout then
+        shot.layout = nil
+        p.layoutActive = nil
+        applyLayout(p, p.layoutDefault)
+        if not anyOwnLayout(p) then p.layoutDefault = nil end
+    else
+        return false
+    end
+    St.Touch()
+    return true
+end
+
 function St.Unload()
     Cine.Gizmo.Stop()
     Cine.Timeline.Reset()
     Cine.Actors.DespawnAll()
     St.project, St.shotId, St.dirty = nil, nil, false
+    Cine.History.Reset()
     St.PushNow()
 end
 
@@ -117,9 +218,10 @@ function St.Load(doc)
     Cine.Gizmo.Stop()
     Cine.Timeline.Reset()
     Cine.Actors.DespawnAll()
-    for _, shot in ipairs(doc.shots) do shot.rev = 1 end
+    for _, shot in ipairs(doc.shots) do shot.rev = freshRev() end
     St.project = doc
     St.shotId = doc.shots[1] and doc.shots[1].id or nil
+    St.LayoutFor(St.shotId)     -- the first shot is shown: its staging is the live one
     St.dirty = false
     St.rev = St.rev + 1
     if Cine.Rigs.mode ~= 'free' and Cine.Camera.state then
@@ -127,6 +229,7 @@ function St.Load(doc)
     end
     Cine.Actors.SpawnAll(doc.actors)
     if not St.shotId then St.ShotAdd() end -- an empty project starts with one shot, ready for F
+    Cine.History.Reset()
     St.PushNow()
 end
 
@@ -149,9 +252,10 @@ function St.ShotAdd(name)
     local p = St.project
     if not p then return nil end
     if #p.shots >= Config.Timeline.MaxShots then Cine.Notify(_L('max_shots'), 'error'); return nil end
-    local shot = { id = nextId('shot_', p.shots), name = S.Name(name, 'Shot ' .. (#p.shots + 1)), loop = false, keys = {}, lights = {}, shake = S.Shake(nil), rev = 1 }
+    local shot = { id = nextId('shot_', p.shots), name = S.Name(name, 'Shot ' .. (#p.shots + 1)), loop = false, keys = {}, lights = {}, shake = S.Shake(nil), fadeIn = 0.0, fadeOut = 0.0, rev = freshRev() }
     p.shots[#p.shots + 1] = shot
     St.shotId = shot.id
+    St.LayoutFor(shot.id)
     St.Touch()
     return shot
 end
@@ -167,6 +271,17 @@ function St.ShotUpdate(id, patch)
         for f, v in pairs(patch.shake) do merged[f] = v end
         shot.shake = S.Shake(merged)
     end
+    if patch.track ~= nil then
+        if type(patch.track) == 'table' then
+            local merged = shallowCopy(shot.track or {})
+            for f, v in pairs(patch.track) do merged[f] = v end
+            shot.track = S.Track(merged)
+        else
+            shot.track = nil
+        end
+    end
+    if patch.fadeIn ~= nil then shot.fadeIn = S.Num(patch.fadeIn, 0.0, Config.Fade.Max, shot.fadeIn or 0.0) end
+    if patch.fadeOut ~= nil then shot.fadeOut = S.Num(patch.fadeOut, 0.0, Config.Fade.Max, shot.fadeOut or 0.0) end
     St.Touch()
     return true
 end
@@ -176,13 +291,20 @@ function St.ShotDelete(id)
     if not p then return false end
     for i, s in ipairs(p.shots) do
         if s.id == id then
+            if p.layoutActive == id then    -- its own staging goes with it: back to the common one
+                p.layoutActive = nil
+                applyLayout(p, p.layoutDefault)
+            end
+            s.layout = nil
             table.remove(p.shots, i)
             -- deleting the camera of a placed scene does not delete the scene: say where that is done
             if s.scene and St.GetScene(s.scene) then Cine.Notify(_L('scene_shot_deleted'), 'info') end
             if St.shotId == id then
                 Cine.Timeline.Reset()
                 St.shotId = (p.shots[i] or p.shots[i - 1] or {}).id
+                St.LayoutFor(St.shotId)
             end
+            if not anyOwnLayout(p) then p.layoutDefault = nil end
             St.Touch()
             return true
         end
@@ -195,15 +317,18 @@ function St.ShotDuplicate(id)
     local shot = St.GetShot(id)
     if not p or not shot then return nil end
     if #p.shots >= Config.Timeline.MaxShots then Cine.Notify(_L('max_shots'), 'error'); return nil end
+    St.LayoutSync()     -- its own staging, when live, is copied as it is now
     local ok, decoded = pcall(json.decode, json.encode(shot))
     if not ok then return nil end
     local copy = S.Shot(decoded, wset(), nil)
     if not copy then return nil end
     copy.id = nextId('shot_', p.shots)
     copy.name = S.Name(shot.name .. ' copy', 'Shot')
-    copy.rev = 1
+    copy.rev = freshRev()
+    copy.layout = shot.layout and deep(shot.layout) or nil    -- not through JSON: an empty staging must stay one
     p.shots[#p.shots + 1] = copy
     St.shotId = copy.id
+    St.LayoutFor(copy.id)
     St.Touch()
     return copy
 end
@@ -213,6 +338,7 @@ function St.ShotSelect(id)
     if St.shotId ~= id then
         Cine.Timeline.Reset()
         St.shotId = id
+        St.LayoutFor(id)
     end
     pushPending = true
     return true
@@ -367,6 +493,44 @@ function St.KeyDelete(shotId, keyId)
     return true
 end
 
+--- Move a key and every key after it by the same amount (ripple): makes room before a key or
+--- closes a gap, and the timing between the later keys stays as it was. Returns ok.
+function St.KeysShift(shotId, keyId, t)
+    local shot = St.GetShot(shotId)
+    t = tonumber(t)
+    if not shot or not t then return false end
+    local k, idx = findKey(shot, keyId)
+    if not k then return false end
+    local prev = shot.keys[idx - 1]
+    local lo = prev and (prev.t + prev.hold + 0.05) or 0.0
+    local delta = M.Clamp(t, lo, 36000.0) - k.t
+    local last = shot.keys[#shot.keys]
+    if last.t + delta > 36000.0 then delta = 36000.0 - last.t end
+    if math.abs(delta) < 1e-4 then return true end
+    for i = idx, #shot.keys do shot.keys[i].t = shot.keys[i].t + delta end
+    normalizeShot(shot)
+    St.Touch()
+    return true
+end
+
+--- Stretch or squeeze a shot to a new length in seconds: every key (and hold) keeps its share of
+--- the shot, so the move stays the same and only gets slower or faster. Returns ok.
+function St.ShotRetime(shotId, duration)
+    local shot = St.GetShot(shotId)
+    duration = tonumber(duration)
+    if not shot or not duration or #shot.keys < 2 then return false end
+    local dur = Cine.Timeline.Duration(shot)
+    if dur <= 0.0 then return false end
+    local f = M.Clamp(duration, 0.2, 3600.0) / dur
+    for _, k in ipairs(shot.keys) do
+        k.t = M.Round(k.t * f, 0.01)
+        k.hold = M.Round(k.hold * f, 0.01)
+    end
+    normalizeShot(shot)
+    St.Touch()
+    return true
+end
+
 --- Overwrite a key's camera values from the live camera.
 function St.KeyFromCamera(shotId, keyId)
     local shot = St.GetShot(shotId)
@@ -501,6 +665,8 @@ function St.ActorsPair(idA, idB, item, gap)
     unpair(b)
     a.anim, a.scenario, a.pair = ca, nil, b.id
     b.anim, b.scenario, b.pair = cb, nil, a.id
+    Cine.Motion.Reset()
+    a.move, b.move = nil, nil   -- a two-person emote is played on the spot
     gap = S.Num(gap, 0.3, 3.0, 1.0)
     local hr = math.rad(a.rot[3])
     local x, y = a.pos[1] - math.sin(hr) * gap, a.pos[2] + math.cos(hr) * gap
@@ -547,6 +713,183 @@ function St.ActorAnim(id, args)
     return true
 end
 
+--- A place next to a vehicle actor for the n-th ped that gets out of it: pos, rot.
+local function beside(veh, n)
+    local e = Cine.Actors.GetEntity(veh.id)
+    local x, y, z = veh.pos[1] + 1.8, veh.pos[2] - 0.9 * (n - 1), veh.pos[3]
+    local h = veh.rot[3]
+    if e then
+        local c = GetOffsetFromEntityInWorldCoords(e, 1.8, 1.0 - 0.9 * (n - 1), 0.0)
+        x, y, z, h = c.x, c.y, c.z, GetEntityHeading(e)
+    end
+    return { x, y, (Cine.Ground(x, y, z + 2.0) or (z - 0.5)) + 1.0 }, { 0.0, 0.0, h }
+end
+
+--- A ped actor leaves its seat: it stands next to the vehicle (data only).
+local function unseat(a, n)
+    local veh = a.seat and St.GetActor(a.seat.veh) or nil
+    a.seat = nil
+    if veh then a.pos, a.rot = beside(veh, n or 1) end
+end
+
+--- Seat ped actors in a vehicle actor, from seat `first` on (-1 = driver, 0 = front passenger,
+--- 1 / 2 = rear), skipping seats another actor has. vehId = false: they get out and stand next
+--- to their vehicle. Returns how many actors changed.
+function St.ActorsSeat(ids, vehId, first)
+    local p = St.project
+    if not p or type(ids) ~= 'table' then return 0 end
+    Cine.Motion.Reset()
+    Cine.Motion.PickStop()
+    Cine.Gizmo.Stop()
+    Cine.Placer.Stop(true)
+    local touched, n = {}, 0
+    if not vehId then
+        for _, id in ipairs(ids) do
+            local a = St.GetActor(id)
+            if a and a.seat then
+                touched[a.seat.veh] = true
+                n = n + 1
+                unseat(a, n)
+                touched[a.id] = true
+            end
+        end
+    else
+        local veh = St.GetActor(vehId)
+        if not veh or veh.kind ~= 'vehicle' then return 0 end
+        local e = Cine.Actors.GetEntity(veh.id)
+        local seats = e and GetVehicleModelNumberOfSeats(GetEntityModel(e)) or 4
+        local mine, taken = {}, {}
+        for _, id in ipairs(ids) do mine[id] = true end
+        for _, a in ipairs(p.actors) do
+            if a.seat and a.seat.veh == veh.id and not mine[a.id] then taken[a.seat.idx] = true end
+        end
+        local idx = math.floor(S.Num(first, -1, 14, -1))
+        for _, id in ipairs(ids) do
+            local a = St.GetActor(id)
+            if a and a.kind ~= 'vehicle' then
+                while taken[idx] do idx = idx + 1 end
+                if idx > seats - 2 then break end       -- seats are numbered -1 .. seats - 2
+                if a.seat then touched[a.seat.veh] = true end
+                if a.pair then
+                    unpair(a)       -- half of a two-person emote cannot drive away from it
+                    a.anim = nil
+                end
+                a.seat = { veh = veh.id, idx = idx }
+                taken[idx] = true
+                touched[a.id] = true
+                n = n + 1
+            end
+        end
+        if n == 0 then Cine.Notify(_L('seat_full'), 'error'); return 0 end
+        touched[veh.id] = true
+    end
+    if n == 0 then return 0 end
+    St.Touch()
+    Cine.Actors.Refresh(touched)
+    return n
+end
+
+--- Take actors out of the picture or bring them back (in the staging that is live).
+function St.ActorsHidden(ids, on)
+    local n = 0
+    for _, id in ipairs(type(ids) == 'table' and ids or {}) do
+        local a = St.GetActor(id)
+        if a then
+            a.hidden = on and true or nil
+            local e = Cine.Actors.GetEntity(id)
+            if e then Cine.Actors.Show(a, e) end
+            n = n + 1
+        end
+    end
+    if n > 0 then
+        Cine.Motion.Reset()
+        St.Touch()
+    end
+    return n
+end
+
+--- Replace the project by an earlier or later state of itself (undo / redo). The entities of
+--- actors that are in both stay; the rest is removed or spawned. doc is taken over as it is.
+function St.Restore(doc, shotId)
+    local old = St.project
+    if not old or type(doc) ~= 'table' then return false end
+    local A = Cine.Actors
+    Cine.Gizmo.Stop()
+    Cine.Placer.Stop(true)
+    Cine.Motion.PickStop()
+    Cine.Motion.Reset()
+    if Cine.Timeline.playing then Cine.Timeline.Pause() end
+    local keep = {}
+    for _, a in ipairs(doc.actors) do keep[a.id] = a end
+    for _, a in ipairs(old.actors) do
+        local now = keep[a.id]
+        if not now or now.kind ~= a.kind or now.model ~= a.model then A.Remove(a.id) end
+    end
+    for _, shot in ipairs(doc.shots) do shot.rev = freshRev() end
+    St.project = doc
+    if not St.GetShot(shotId) then shotId = doc.shots[1] and doc.shots[1].id or nil end
+    if St.shotId ~= shotId then Cine.Timeline.Reset() end
+    St.shotId = shotId
+    local selected = {}
+    for _, id in ipairs(A.selected) do
+        if keep[id] then selected[#selected + 1] = id end
+    end
+    A.selected = selected
+    if Cine.Rigs.target and not keep[Cine.Rigs.target] and Cine.Rigs.mode ~= 'free' and Cine.Camera.state then
+        Cine.Rigs.Set('free', nil, Cine.Camera.state)
+    end
+    St.LayoutFor(shotId)
+    A.SpawnAll(doc.actors)      -- only the ones that have no entity
+    A.Refresh()                 -- the others go where the document says
+    St.dirty = true
+    St.rev = St.rev + 1
+    St.PushNow()
+    return true
+end
+
+--- Set, change or clear how an actor moves during a shot (Config.Motion). patch = { pts, heading,
+--- gait, speed, delay, path }, merged into what the actor has (heading = false clears it);
+--- patch = false removes the move. Returns ok.
+function St.ActorMove(id, patch)
+    local a = St.GetActor(id)
+    if not a then return false end
+    Cine.Motion.Reset()
+    if type(patch) ~= 'table' then
+        if not a.move then return false end
+        a.move = nil
+        Cine.Motion.Forget(id)
+        St.Touch()
+        if a.kind ~= 'vehicle' and (a.anim or a.scenario) then
+            CreateThread(function() pcall(Cine.Actors.PlayAnim, a) end)   -- it stands still again: back to its emote
+        end
+        return true
+    end
+    local raw = shallowCopy(a.move or {})
+    for _, f in ipairs({ 'pts', 'gait', 'speed', 'delay', 'path' }) do
+        if patch[f] ~= nil then raw[f] = patch[f] end
+    end
+    if patch.heading ~= nil then raw.heading = patch.heading or nil end
+    local mv = S.Move(raw, a.kind)
+    if not mv then return false end
+    local first = a.move == nil
+    if first and a.pair then
+        unpair(a)       -- half of a two-person emote cannot walk away from it
+        a.anim = nil
+    end
+    a.move = mv
+    St.Touch()
+    if first then
+        Cine.Motion.Home(a)     -- it waits at its start; the emote plays where it arrives
+        if a.kind == 'vehicle' then
+            CreateThread(function()
+                local ok, err = pcall(Cine.Motion.SyncDriver, a)
+                if not ok then Cine.Err('driver of %s failed: %s', tostring(id), tostring(err)) end
+            end)
+        end
+    end
+    return true
+end
+
 function St.ActorDelete(id)
     local p = St.project
     if not p then return false end
@@ -558,9 +901,20 @@ function St.ActorDelete(id)
             if Cine.Rigs.target == id and Cine.Rigs.mode ~= 'free' and Cine.Camera.state then
                 Cine.Rigs.Set('free', nil, Cine.Camera.state)
             end
+            -- whoever sits in a vehicle that goes gets out and stands next to where it was
+            local out, n = nil, 0
+            for _, b in ipairs(p.actors) do
+                if b.seat and b.seat.veh == id then
+                    n = n + 1
+                    unseat(b, n)
+                    out = out or {}
+                    out[b.id] = true
+                end
+            end
             Cine.Actors.Remove(id)
             table.remove(p.actors, i)
             St.Touch()
+            if out then Cine.Actors.Refresh(out) end
             return true
         end
     end

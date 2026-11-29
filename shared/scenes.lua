@@ -234,6 +234,10 @@ function CineScene(id)
     for _, s in ipairs(CineScenes) do
         if s.id == id then return s end
     end
+    -- the user's own saved scenes (client/userpresets.lua; not on the server)
+    for _, s in ipairs(CineUserScenes or {}) do
+        if s.id == id then return s end
+    end
     return nil
 end
 

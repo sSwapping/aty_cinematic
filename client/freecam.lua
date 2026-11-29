@@ -96,12 +96,14 @@ function F.Tick(dt, ctx, dof)
     end
 
     if not ctx.typing then
-        -- Roll
-        if pressed(K.RollLeft) then st.roll = st.roll - cfg.RollRate * dt; any = true end
-        if pressed(K.RollRight) then st.roll = st.roll + cfg.RollRate * dt; any = true end
+        -- Roll. Not with Ctrl held: Ctrl + Z / Ctrl + Y are undo / redo, and Z is a roll key
+        if not pressed(K.Slow) then
+            if pressed(K.RollLeft) then st.roll = st.roll - cfg.RollRate * dt; any = true end
+            if pressed(K.RollRight) then st.roll = st.roll + cfg.RollRate * dt; any = true end
+        end
 
         -- Scroll: speed, or FOV while Fast (Shift) is held. Ignored while the pointer is over a panel.
-        if not ctx.overUi and not Cine.Placer.active then
+        if not ctx.overUi and not Cine.Placer.active and not Cine.Motion.pickId then
             local up, down = justPressed(K.ScrollUp), justPressed(K.ScrollDown)
             if up or down then
                 if pressed(K.Fast) then

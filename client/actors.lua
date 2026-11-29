@@ -39,8 +39,33 @@ local function settle(e, isPed)
     end
 end
 
---- Put the entity at the stored transform.
+--- Whether a ped actor sits in its vehicle (then it is never frozen: it rides along).
+function A.Seated(a)
+    return a.kind ~= 'vehicle' and a.seat ~= nil and A.GetEntity(a.seat.veh) ~= nil
+end
+
+--- Visible or not, as the document says (a hidden actor is not in the shot).
+function A.Show(a, e)
+    local on = not a.hidden
+    SetEntityVisible(e, on, false)
+    SetEntityCollision(e, on, on)
+    local d = Cine.Motion.DriverEntity(a.id)
+    if d then SetEntityVisible(d, on, false) end
+end
+
+--- Put the entity at the stored transform; a ped with a seat goes into its vehicle instead.
 function A.Place(a, e)
+    if a.kind ~= 'vehicle' then
+        local veh = a.seat and A.GetEntity(a.seat.veh) or nil
+        if veh then
+            if GetPedInVehicleSeat(veh, a.seat.idx) ~= e then
+                FreezeEntityPosition(e, false)
+                SetPedIntoVehicle(e, veh, a.seat.idx)
+            end
+            return
+        end
+        if IsPedInAnyVehicle(e, false) then ClearPedTasksImmediately(e) end   -- it sat in a car: out first
+    end
     local p, r = a.pos, a.rot
     SetEntityCoordsNoOffset(e, p[1] + 0.0, p[2] + 0.0, p[3] + 0.0, false, false, false)
     if a.kind == 'vehicle' then
@@ -50,13 +75,17 @@ function A.Place(a, e)
     end
 end
 
---- Start the stored animation or scenario on a ped actor. Returns ok.
-function A.PlayAnim(a)
+--- Start the stored animation or scenario on a ped actor. stay = true starts it where the ped
+--- stands now (it walked there) instead of on its stored pose. Returns ok.
+function A.PlayAnim(a, stay)
     local e = A.GetEntity(a.id)
     if not e or a.kind == 'vehicle' then return false end
+    if not stay and A.Seated(a) then return false end   -- in a car: the emote waits until it got out
     FreezeEntityPosition(e, false)
-    ClearPedTasksImmediately(e)
-    A.Place(a, e)
+    if not stay then
+        ClearPedTasksImmediately(e)
+        A.Place(a, e)
+    end
     local ok = true
     if a.anim then
         local dict = a.anim.dict
@@ -125,7 +154,7 @@ function A.Restart(pairsOnly)
                 if partner and partner.pair == a.id and partner.anim then
                     done[a.id], done[partner.id] = true, true
                     pcall(A.PlayPair, a, partner)
-                elseif not pairsOnly and (a.anim.flag or 1) % 2 == 0 then
+                elseif not pairsOnly and not a.move and (a.anim.flag or 1) % 2 == 0 then
                     pcall(A.PlayAnim, a)
                 end
             end
@@ -200,13 +229,67 @@ function A.Spawn(a, fresh)
         end
     end
     A.ent[a.id] = e
+    A.Show(a, e)
     A.Place(a, e)
-    if a.kind ~= 'vehicle' and (a.anim or a.scenario) then
+    -- an actor that moves during the shot waits at its start; its emote plays where it arrives
+    if a.kind ~= 'vehicle' and (a.anim or a.scenario) and not a.move and not a.seat then
         A.PlayAnim(a)
     else
-        FreezeEntityPosition(e, true)
+        FreezeEntityPosition(e, not A.Seated(a))
+    end
+    if a.kind == 'vehicle' then
+        -- whoever has a seat in it and is already there gets in
+        local p = Cine.Store.project
+        for _, b in ipairs(p and p.actors or {}) do
+            local pe = b.seat and b.seat.veh == a.id and A.GetEntity(b.id) or nil
+            if pe then A.Place(b, pe) end
+        end
+        Cine.Motion.SyncDriver(a)
     end
     return e
+end
+
+--- Put an actor's entity in the state the document describes: on its pose or in its seat,
+--- visible or not, playing its emote or standing still. Yields (animation dictionary, driver).
+function A.Rest(a)
+    local e = A.GetEntity(a.id)
+    if not e then return end
+    A.Show(a, e)
+    if a.kind == 'vehicle' then
+        FreezeEntityPosition(e, false)
+        SetEntityVelocity(e, 0.0, 0.0, 0.0)
+        A.Place(a, e)
+        FreezeEntityPosition(e, true)
+        Cine.Motion.SyncDriver(a)
+    elseif (a.anim or a.scenario) and not a.move and not a.seat then
+        A.PlayAnim(a)
+    else
+        local veh = a.seat and A.GetEntity(a.seat.veh) or nil
+        FreezeEntityPosition(e, false)
+        if not veh or GetPedInVehicleSeat(veh, a.seat.idx) ~= e then ClearPedTasksImmediately(e) end
+        A.Place(a, e)
+        FreezeEntityPosition(e, not A.Seated(a))
+    end
+end
+
+--- The document changed under the entities (another staging, undo, seats): bring them in line.
+--- only = { [actor id] = true } limits it to those actors. Vehicles first, peds sit in them.
+function A.Refresh(only)
+    local p = Cine.Store.project
+    if not p then return end
+    local token = Cine.Session.token
+    CreateThread(function()
+        for pass = 1, 2 do
+            for _, a in ipairs(p.actors) do
+                if Cine.Session.token ~= token or Cine.Store.project ~= p then return end
+                if (a.kind == 'vehicle') == (pass == 1) and (not only or only[a.id]) then
+                    local ok, err = pcall(A.Rest, a)
+                    if not ok then Cine.Err('actor %s refresh failed: %s', tostring(a.id), tostring(err)) end
+                end
+            end
+        end
+        if not only then A.Restart(true) end   -- two-person emotes in step again
+    end)
 end
 
 --- Spawn every actor of a list, one at a time; one failure never blocks the others.
@@ -269,6 +352,7 @@ mark = function(e, cfg)
 end
 
 function A.Remove(id)
+    Cine.Motion.Forget(id)   -- the driver of a moving vehicle goes first
     local e = A.ent[id]
     A.ent[id] = nil
     if not e or not DoesEntityExist(e) then return end
@@ -284,6 +368,7 @@ function A.DespawnAll()
     local ids = {}
     for id in pairs(A.ent) do ids[#ids + 1] = id end
     for _, id in ipairs(ids) do pcall(A.Remove, id) end
+    Cine.Motion.Clear()
     A.ent = {}
     A.selected = {}
 end

@@ -36,6 +36,7 @@ export const useUi = defineStore('ui', {
     presetMove: null, // picked move / scene id (null = the first one)
     presetScene: null,
     lastLook: null,
+    mine: { scenes: [], moves: [] }, // the user's own presets, as Lua lists them
     pxPerSec: 60,
   }),
   actions: {

@@ -6,7 +6,8 @@ import { computed, ref, watch } from 'vue'
 import { useSession } from '@/stores/session'
 import { useProject } from '@/stores/project'
 import { useUi } from '@/stores/ui'
-import { fetchNui } from '@/utils/nui'
+import { fetchNui, sendThrottled } from '@/utils/nui'
+import { moveLength, moveTime } from '@/utils/motion'
 import { t } from '@/locale'
 import Icon from './ui/Icon.vue'
 import UiToggle from './ui/UiToggle.vue'
@@ -63,6 +64,50 @@ async function removeSelected() {
   await fetchNui('actorsDelete', { ids: ids.value })
   ui.selectActors([])
 }
+
+// motion during a shot ----------------------------------------------------------------------
+// A destination makes an actor walk / drive there when the shot plays from its start. Picked with
+// the mouse for the whole selection (the formation is kept); the settings below go to everyone
+// picked who has a destination.
+const movers = computed(() => selected.value.filter((a) => a.move))
+const movePeds = computed(() => movers.value.filter((a) => a.kind !== 'vehicle'))
+const moveCars = computed(() => movers.value.filter((a) => a.kind === 'vehicle'))
+const lead = computed(() => movers.value[0] || null)
+const picking = computed(() => !!session.state.picker && ids.value.includes(session.state.picker))
+const moveSummary = computed(() => {
+  if (!movers.value.length) return ''
+  if (movers.value.length > 1) return t('move_n', movers.value.length)
+  return t('move_sum', Math.round(moveLength(lead.value, project.actors)), moveTime(lead.value, project.actors).toFixed(1))
+})
+const pickDest = () => fetchNui('movePick', { ids: ids.value })
+// only = the actors a setting is for (following the road is for vehicles); default: every mover
+function setMove(patch, throttle, only) {
+  const who = only || movers.value
+  const list = who.map((a) => a.id)
+  project.markEdit()
+  for (const a of who) Object.assign(a.move, patch)
+  if (throttle) sendThrottled('actors_move', 'actorsMove', { ids: list, patch })
+  else fetchNui('actorsMove', { ids: list, patch })
+}
+const clearMove = () => fetchNui('actorsMove', { ids: movers.value.map((a) => a.id), clear: true })
+const togglePreview = () => fetchNui(session.state.motion ? 'moveReset' : 'movePreview')
+
+// in the picture or not; seats in a vehicle actor ---------------------------------------------
+const allHidden = computed(() => selected.value.length > 0 && selected.value.every((a) => a.hidden))
+const toggleHidden = () => fetchNui('actorsHidden', { ids: ids.value, on: !allHidden.value })
+const tagOf = (a) => (a.hidden ? t('tag_hidden') : a.seat ? t('tag_seat') : a.model || a.kind)
+const cars = computed(() => project.actors.filter((a) => a.kind === 'vehicle'))
+const seatCar = ref('')
+// the vehicle the seat buttons are for: the one picked, else the one somebody already sits in
+const carId = computed(() => {
+  if (cars.value.some((c) => c.id === seatCar.value)) return seatCar.value
+  const seated = peds.value.find((a) => a.seat && cars.value.some((c) => c.id === a.seat.veh))
+  return seated ? seated.seat.veh : cars.value[0] ? cars.value[0].id : ''
+})
+const SEAT_LIST = [{ idx: -1, label: 'seat_driver' }, { idx: 0, label: 'seat_front' }, { idx: 1, label: 'seat_rear_l' }, { idx: 2, label: 'seat_rear_r' }]
+const seatOn = (idx) => peds.value.some((a) => a.seat && a.seat.veh === carId.value && a.seat.idx === idx)
+const seatIn = (idx) => fetchNui('actorsSeat', { ids: peds.value.map((a) => a.id), veh: carId.value, seat: idx })
+const seatOut = () => fetchNui('actorsSeat', { ids: peds.value.filter((a) => a.seat).map((a) => a.id), veh: false })
 
 // emotes ---------------------------------------------------------------------------------------
 const CATS = ['all', 'idle', 'talk', 'gesture', 'phone', 'smoke', 'party', 'crowd', 'police', 'work', 'sport', 'sit']
@@ -145,6 +190,10 @@ const current = computed(() => {
       <div class="blk-head">{{ t('actors') }}<span v-if="ids.length > 1" class="v">{{ t('n_selected', ids.length) }}</span></div>
       <div v-if="!project.actors.length" class="empty">{{ t('no_actors') }}</div>
       <template v-else>
+        <template v-if="project.shot">
+          <UiToggle :model-value="!!project.shot.layout" :label="t('own_staging')" @update:model-value="(v) => fetchNui('shotLayout', { id: project.shot.id, on: v })" />
+          <span v-if="project.shot.layout" class="mini">{{ t('own_staging_hint') }}</span>
+        </template>
         <div class="row">
           <button class="opt plain" @click="selectAll">{{ t('select_all') }}</button>
           <button class="opt plain" :disabled="!ids.length" @click="selectNone">{{ t('select_none') }}</button>
@@ -153,7 +202,7 @@ const current = computed(() => {
         <div class="list">
           <div v-for="a in project.actors" :key="a.id" class="item" :class="{ sel: ids.includes(a.id) }" @click="pick(a, $event)">
             <button class="check" :class="{ on: ids.includes(a.id) }" role="checkbox" :aria-checked="ids.includes(a.id)" :aria-label="a.name" @click.stop="toggle(a.id)" />
-            <span class="t">{{ a.name }}</span><span class="s">{{ a.model || a.kind }}</span>
+            <span class="t">{{ a.name }}</span><span class="s">{{ tagOf(a) }}</span>
           </div>
         </div>
       </template>
@@ -162,18 +211,56 @@ const current = computed(() => {
     <div v-if="selected.length" class="blk">
       <div class="blk-head">{{ sel ? sel.name : t('n_selected', selected.length) }}</div>
       <div v-if="sel" class="row wrap">
-        <button class="ui-btn small" :class="gizmoOn ? 'accent' : 'ghost'" @click="fetchNui('actorPlace', { id: sel.id })"><Icon name="target" :size="12" />{{ t('place') }}</button>
-        <button class="ui-btn small" :class="placing ? 'accent' : 'ghost'" @click="placeWithMouse">{{ t('place_look') }}</button>
-        <button class="ui-btn small ghost" @click="fetchNui('actorDropAtCamera', { id: sel.id })">{{ t('drop_camera') }}</button>
+        <button v-if="!sel.seat" class="ui-btn small" :class="gizmoOn ? 'accent' : 'ghost'" @click="fetchNui('actorPlace', { id: sel.id })"><Icon name="target" :size="12" />{{ t('place') }}</button>
+        <button v-if="!sel.seat" class="ui-btn small" :class="placing ? 'accent' : 'ghost'" @click="placeWithMouse">{{ t('place_look') }}</button>
+        <button v-if="!sel.seat" class="ui-btn small ghost" @click="fetchNui('actorDropAtCamera', { id: sel.id })">{{ t('drop_camera') }}</button>
         <button class="ui-btn small ghost" @click="fetchNui('setRig', { rig: 'orbit', target: sel.id })">{{ t('orbit_this') }}</button>
         <button class="ui-btn small ghost" @click="fetchNui('setRig', { rig: 'follow', target: sel.id })">{{ t('follow_this') }}</button>
+        <button class="ui-btn small" :class="allHidden ? 'accent' : 'ghost'" @click="toggleHidden"><Icon name="eye" :size="12" />{{ allHidden ? t('show_actor') : t('hide_actor') }}</button>
         <button class="ui-btn small danger" @click="removeSelected"><Icon name="trash" :size="12" />{{ t('delete') }}</button>
       </div>
       <div v-else class="row wrap">
         <button class="ui-btn small" :class="placing ? 'accent' : 'ghost'" @click="placeWithMouse">{{ t('move_group') }}</button>
+        <button class="ui-btn small" :class="allHidden ? 'accent' : 'ghost'" @click="toggleHidden"><Icon name="eye" :size="12" />{{ allHidden ? t('show_actor') : t('hide_actor') }}</button>
         <button class="ui-btn small danger" @click="removeSelected"><Icon name="trash" :size="12" />{{ t('delete_n', selected.length) }}</button>
       </div>
       <span v-if="!sel" class="mini">{{ t('move_group_hint') }}</span>
+    </div>
+
+    <div v-if="selected.length" class="blk">
+      <div class="blk-head">{{ t('motion') }}<span class="v">{{ moveSummary }}</span></div>
+      <div class="row wrap">
+        <button class="ui-btn small" :class="picking ? 'accent' : 'ghost'" @click="pickDest"><Icon name="target" :size="12" />{{ movers.length ? t('move_change') : t('move_pick') }}</button>
+        <template v-if="movers.length">
+          <button class="ui-btn small" :class="session.state.motion ? 'accent' : 'ghost'" @click="togglePreview"><Icon :name="session.state.motion ? 'stop' : 'play'" :size="10" />{{ session.state.motion ? t('move_reset') : t('move_preview') }}</button>
+          <button class="ui-btn small ghost" @click="clearMove">{{ t('move_clear') }}</button>
+        </template>
+      </div>
+      <template v-if="lead">
+        <div v-if="movePeds.length" class="pill-group">
+          <button v-for="g in ['walk', 'run', 'sprint']" :key="g" :class="{ on: movePeds.every((a) => a.move.gait === g) }" @click="setMove({ gait: g })">{{ t('gait_' + g) }}</button>
+        </div>
+        <UiSlider v-if="moveCars.length" :model-value="moveCars[0].move.speed" :min="5" :max="200" :step="5" :label="t('move_speed')" :display="(v) => Math.round(v) + ' km/h'" @update:model-value="(v) => setMove({ speed: v }, true)" />
+        <UiSlider :model-value="lead.move.delay" :min="0" :max="30" :step="0.1" :label="t('move_delay')" :display="(v) => v.toFixed(1) + ' s'" @update:model-value="(v) => setMove({ delay: v }, true)" />
+        <div class="pill-group">
+          <button :class="{ on: movers.every((a) => a.move.path === 'avoid') }" @click="setMove({ path: 'avoid' })">{{ t('path_avoid') }}</button>
+          <button :class="{ on: movers.every((a) => a.move.path === 'direct') }" @click="setMove({ path: 'direct' })">{{ t('path_direct') }}</button>
+          <button v-if="moveCars.length" :class="{ on: moveCars.every((a) => a.move.path === 'road') }" @click="setMove({ path: 'road' }, false, moveCars)">{{ t('path_road') }}</button>
+        </div>
+      </template>
+      <span class="mini">{{ lead ? t('move_hint_on') : t('move_hint') }}</span>
+    </div>
+
+    <div v-if="peds.length && cars.length" class="blk">
+      <div class="blk-head">{{ t('seat') }}<span class="v">{{ cars.length > 1 ? '' : cars[0].name }}</span></div>
+      <div v-if="cars.length > 1" class="row wrap chips">
+        <button v-for="c in cars" :key="c.id" class="opt plain" :class="{ on: carId === c.id }" @click="seatCar = c.id">{{ c.name }}</button>
+      </div>
+      <div class="pill-group">
+        <button v-for="s in SEAT_LIST" :key="s.idx" :class="{ on: seatOn(s.idx) }" @click="seatIn(s.idx)">{{ t(s.label) }}</button>
+      </div>
+      <button v-if="peds.some((a) => a.seat)" class="ui-btn small ghost" @click="seatOut">{{ t('seat_out') }}</button>
+      <span class="mini">{{ t('seat_hint') }}</span>
     </div>
 
     <div v-if="picked.length === 2" class="blk">

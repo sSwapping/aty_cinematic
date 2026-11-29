@@ -3,7 +3,7 @@ game 'gta5'
 
 author 'atiysu'
 description 'aty_cinematic - cinematic director: free camera, keyframe timeline, actors, lights, ready-made moves and scenes, Rockstar Editor recording'
-version '0.1.0'
+version '0.2.0'
 lua54 'yes'
 
 dependencies {
@@ -32,6 +32,10 @@ client_scripts {
     'client/presets.lua',
     'client/gizmo.lua',
     'client/placer.lua',
+    'client/motion.lua',
+    'client/shotfx.lua',
+    'client/history.lua',
+    'client/userpresets.lua',
     'client/hud.lua',
     'client/persist.lua',
     'client/input.lua',
