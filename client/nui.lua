@@ -57,6 +57,7 @@ end)
 
 cb('setCursor', true, function(d) Cine.Input.SetCursor(d.on == true); return true end)
 cb('setClean', true, function(d) Cine.Input.SetClean(d.on == true); return true end)
+cb('setShowPlayer', true, function(d) return Cine.Session.SetShowPlayer(d.on == true) end)
 cb('inputFocus', true, function(d) Cine.Input.SetTyping(d.on == true); return true end)
 cb('pointerOver', true, function(d) Cine.Input.SetOverUi(d.over == true); return true end)
 

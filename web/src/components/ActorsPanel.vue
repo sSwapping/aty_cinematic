@@ -184,6 +184,8 @@ const current = computed(() => {
         <div v-if="!results.length" class="mini">{{ t('no_results') }}</div>
       </div>
       <button class="ui-btn small ghost" :disabled="full" @click="add('clone')">{{ t('clone_me') }}</button>
+      <UiToggle :model-value="session.state.showPlayer === true" :label="t('show_me')" @update:model-value="(v) => fetchNui('setShowPlayer', { on: v })" />
+      <span v-if="session.state.showPlayer" class="mini">{{ t('show_me_hint') }}</span>
     </div>
 
     <div class="blk">

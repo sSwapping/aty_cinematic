@@ -12,7 +12,7 @@ Config.Access = {
 
 -- Session ------------------------------------------------------------------------------------
 Config.Session = {
-    HidePlayer = true,
+    HidePlayer = true,               -- default; the Actors panel has a switch, and the choice is remembered on that computer
     FreezePlayer = true,
     StartWithCursor = true,         -- open with NUI focus (mouse on panels); hold RMB to fly, release for the cursor (G still toggles)
     AutoOpenProject = true,         -- on open: reload the most recent project, or create the first one

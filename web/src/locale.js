@@ -18,7 +18,7 @@ const en = {
   readout: 'Camera', pos: 'Position', rot: 'Rotation',
   // actors
   add_actor: 'Add actor', ped: 'Ped', vehicle: 'Vehicle', use_my_car: 'Use my car look', search: 'Search...', no_results: 'No results',
-  clone_me: 'Clone me', actors: 'Actors', no_actors: 'No actors yet', place: 'Gizmo', drop_camera: 'Drop at camera', delete: 'Delete',
+  clone_me: 'Clone me', show_me: 'Show my own character', show_me_hint: 'It stays frozen where it stands. To stage it, give it an emote or move it, use Clone me.', actors: 'Actors', no_actors: 'No actors yet', place: 'Gizmo', drop_camera: 'Drop at camera', delete: 'Delete',
   anim: 'Animation', anim_dict: 'Dictionary', anim_clip: 'Clip', play_anim: 'Play', clear: 'Clear', none: 'None',
   orbit_this: 'Orbit this', follow_this: 'Follow this',
   // lights
@@ -204,7 +204,7 @@ const tr = {
   readout: 'Kamera', pos: 'Konum', rot: 'Dönüş',
   // actors
   add_actor: 'Aktör ekle', ped: 'Ped', vehicle: 'Araç', use_my_car: 'Aracımın görünümünü kullan', search: 'Ara...', no_results: 'Sonuç yok',
-  clone_me: 'Beni kopyala', actors: 'Aktörler', no_actors: 'Henüz aktör yok', place: 'Gizmo', drop_camera: 'Kameranın yerine koy', delete: 'Sil',
+  clone_me: 'Beni kopyala', show_me: 'Kendi karakterim görünsün', show_me_hint: 'Durduğu yerde donuk kalır. Yerleştirmek, emote vermek ya da yürütmek için Beni kopyala düğmesini kullan.', actors: 'Aktörler', no_actors: 'Henüz aktör yok', place: 'Gizmo', drop_camera: 'Kameranın yerine koy', delete: 'Sil',
   anim: 'Animasyon', anim_dict: 'Sözlük', anim_clip: 'Klip', play_anim: 'Oynat', clear: 'Temizle', none: 'Yok',
   orbit_this: 'Etrafında dön', follow_this: 'Takip et',
   // lights

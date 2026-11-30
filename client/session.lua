@@ -2,6 +2,7 @@
 -- States: closed -> opening -> edit <-> preview (timeline active) -> closing -> closed.
 Cine.Session = { active = false, opened = false, closing = false, busy = false, token = 0, acked = false, ped = 0 }
 local S = Cine.Session
+local SHOW_PLAYER_KEY = 'aty_cinematic:show_player'
 local M = CineMath
 
 S.dof = { on = false, near = Config.Dof.Defaults.near, far = Config.Dof.Defaults.far, str = Config.Dof.Defaults.strength, target = nil }
@@ -31,6 +32,7 @@ function S.StatePayload()
         motion = Cine.Motion.mode or false,     -- 'shot' | 'preview' while actors are away from their start
         undo = (Cine.History.Counts()), redo = select(2, Cine.History.Counts()),
         sequence = S.seq and S.seq.index or false,  -- every shot is playing one after another: which one now
+        showPlayer = S.showPlayer == true,          -- the user's own character is in the picture
     }
 end
 
@@ -553,7 +555,9 @@ local function frame(token)
     end
 
     Cine.Hud.Tick()
-    if Config.Session.HidePlayer then SetEntityLocallyInvisible(ped) end
+    -- own character, for this client only: out of the picture, or in it even when something else
+    -- (an admin menu, a noclip script) made it invisible
+    if S.showPlayer then SetEntityLocallyVisible(ped) else SetEntityLocallyInvisible(ped) end
     if Config.Session.StreamAroundCamera then
         SetFocusPosAndVel(cam.pos[1] + 0.0, cam.pos[2] + 0.0, cam.pos[3] + 0.0, 0.0, 0.0, 0.0)
     end
@@ -605,6 +609,10 @@ local function doOpen()
 
     local ped = PlayerPedId()
     S.ped = ped
+    -- own character in the picture or not: what the user chose last (kept on this computer),
+    -- else the config default
+    local shown = GetResourceKvpString(SHOW_PLAYER_KEY)
+    if shown == '1' or shown == '0' then S.showPlayer = shown == '1' else S.showPlayer = not Config.Session.HidePlayer end
 
     local state = Cine.Camera.Create()
     state.fov = M.Clamp(state.fov, Config.Freecam.FovMin, Config.Freecam.FovMax)
@@ -657,6 +665,15 @@ local function doOpen()
     end)
 
     CreateThread(function() masterLoop(token) end)
+    return true
+end
+
+--- Show or hide the user's own character while the director is open (it stays frozen where it
+--- stands). Remembered for the next session.
+function S.SetShowPlayer(on)
+    S.showPlayer = on == true
+    SetResourceKvp(SHOW_PLAYER_KEY, S.showPlayer and '1' or '0')
+    Cine.Nui.Send('state', S.StatePayload())
     return true
 end
 

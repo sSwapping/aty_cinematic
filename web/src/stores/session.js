@@ -21,7 +21,7 @@ export const useSession = defineStore('session', {
     state: {
       mode: 'edit', rig: 'free', rigTarget: null, cursor: false, clean: false,
       playing: false, scrub: false, preloading: false, dirty: false, saving: false,
-      shotId: null, projectId: null, gizmo: { active: false }, placer: false, picker: false, motion: false, undo: 0, redo: 0, sequence: false, speed: 6, smoothing: 0.2, inertia: 0.15, pathViz: false,
+      shotId: null, projectId: null, gizmo: { active: false }, placer: false, picker: false, motion: false, undo: 0, redo: 0, sequence: false, showPlayer: false, speed: 6, smoothing: 0.2, inertia: 0.15, pathViz: false,
     },
     cam: {
       pos: [0, 0, 0], rot: [0, 0, 0], fov: 50, speed: 6,
