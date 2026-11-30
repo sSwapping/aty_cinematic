@@ -83,7 +83,9 @@ overwrite the time you set.
 
 3. Restart the server or run `refresh` and `ensure aty_cinematic`.
 
-Projects are saved on the server in `data/projects/`.
+Projects are saved on the server in `data/projects/`. The server must be allowed to write there:
+if the console shows `COULD NOT WRITE` when the resource starts, the lines under it say what to
+check (on Linux it is almost always the owner of the resource folder).
 
 ## Usage
 

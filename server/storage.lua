@@ -1,6 +1,7 @@
 -- Server-side project storage: JSON files via SaveResourceFile / LoadResourceFile.
--- SaveResourceFile cannot create folders and only returns false, so data/projects and data/takes
--- ship with KEEP files; a failed write is logged loudly with the path.
+-- SaveResourceFile cannot create folders, so data/projects ships with a KEEP file. A failed write
+-- is logged with the full path and the reason the server gave: nil means FXServer refused the
+-- write itself, false means the operating system could not create the file.
 Storage = {}
 local RES = GetCurrentResourceName()
 local S = CineSchema
@@ -12,13 +13,27 @@ local function log(fmt, ...)
     print(('^3[%s] ' .. fmt .. '^7'):format(RES, ...))
 end
 
+local explained = false
+
 local function writeFile(path, data)
     local ok = SaveResourceFile(RES, path, data, -1)
-    if ok == false or ok == nil then
-        print(('^1[%s] COULD NOT WRITE %s (does the folder exist? data/projects and data/takes must ship with a KEEP file)^7'):format(RES, path))
-        return false
+    if ok then return true end
+    local full = (GetResourcePath(RES) or '?') .. '/' .. path
+    print(('^1[%s] COULD NOT WRITE %s^7'):format(RES, full))
+    if explained then return false end
+    explained = true
+    if ok == nil then
+        -- the native answers nil when FXServer's own check refuses the write, before the disk is touched
+        print(('^3[%s] FXServer refused this write before it reached the disk. Update the server artifact; if it still happens, report it with this line.^7'):format(RES))
+    else
+        -- false: the file could not be created on disk; the native gives no reason, these are the two there are
+        print(('^3[%s] The server could not create that file. Projects cannot be saved until one of these is fixed:^7'):format(RES))
+        print('^3  1. The folder in that path does not exist. Check that exact path: a second copy of the resource may be the one that is running.^7')
+        print('^3  2. The folder exists, but the account the server runs as is not allowed to write in it.^7')
+        print('^3     Linux: give the resource folder to that account, for example  chown -R <server user> <resource folder>^7')
+        print('^3     Windows: the folder must not be read-only or guarded by "Controlled folder access" (Windows Security).^7')
     end
-    return true
+    return false
 end
 
 local function projectPath(id) return 'data/projects/' .. id .. '.json' end
@@ -196,3 +211,7 @@ function Storage.Delete(id)
     saveIndex()
     return true
 end
+
+-- Checked at start, so a server that cannot save says so at boot and not after a scene is built.
+-- Writing nothing to the KEEP file leaves it as it is.
+writeFile('data/projects/KEEP', '')
