@@ -150,6 +150,13 @@ html, body, #app { width: 100%; height: 100%; }
 .guide .ui-btn { align-self: flex-end; }
 .clean-hint { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: var(--r-pill);
   z-index: var(--z-panel); color: var(--text-1); font-size: 13px; pointer-events: none; }
+/* a performance is being recorded: top centre, also in the clean view */
+.take-badge { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); padding: 8px 16px; display: flex; align-items: center; gap: 10px;
+  border-radius: var(--r-pill); z-index: var(--z-panel); color: var(--text-1); font-size: 13px; }
+.take-badge .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); animation: take-blink 1s steps(2, start) infinite; }
+.take-badge .count { min-width: 22px; text-align: center; font-size: 22px; line-height: 1; color: var(--accent); }
+.take-badge .mini { color: var(--text-3); }
+@keyframes take-blink { to { visibility: hidden; } }
 .fade-enter-active, .fade-leave-active { transition: opacity .4s var(--ease-out); }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 

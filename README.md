@@ -34,7 +34,8 @@ synced to other players.
 - 24 atmospheres: weather, time of day, colour filter, wind and rain in one click.
 
 **Actors and lights**
-- Peds, vehicles and a clone of yourself, placed with a gizmo or by pointing with the mouse.
+- Peds, vehicles, props and a clone of yourself, placed with a gizmo or by pointing with the
+  mouse. Props are searched by model name across every object model of the game.
 - Multi-select: move a group in formation, give everyone an emote, or deal out a mix for a crowd.
 - 87 emotes with categories, plus 12 two-person emotes (handshake, hug, punch) that start in step.
 - Movement in the shot: point at a destination and a ped walks, runs or sprints there, a vehicle
@@ -44,6 +45,12 @@ synced to other players.
   of their own they get out when the vehicle has arrived and walk on.
 - Staging per shot: a shot can have its own staging, so actors stand, sit, move or are hidden
   differently from shot to shot.
+- Recorded performance: record what the actors do in a shot once. From then on they repeat it
+  on every play, follow the playhead when you scrub, and stand still while the shot is
+  not playing. You can play an actor yourself (walk or drive while the shot runs), and capture
+  the traffic and pedestrians near the camera as actors that repeat what they did. A prop marked
+  "Can be knocked over" is left to the game's physics while the shot is recorded and replays
+  what happened to it; street props that got knocked about are captured the same way.
 - Point and spot lights with colour, range, cone and shadows.
 
 **Workflow**
@@ -83,7 +90,8 @@ overwrite the time you set.
 
 3. Restart the server or run `refresh` and `ensure aty_cinematic`.
 
-Projects are saved on the server in `data/projects/`. The server must be allowed to write there:
+Projects are saved on the server in `data/projects/`, recorded performances in `data/takes/`.
+The server must be allowed to write there:
 if the console shows `COULD NOT WRITE` when the resource starts, the lines under it say what to
 check (on Linux it is almost always the owner of the resource folder).
 
@@ -129,9 +137,11 @@ Ready-made content lives in plain data files:
 | `shared/looks.lua` | Atmospheres |
 | `lists/anims.json` | Emotes |
 | `lists/shared.json` | Two-person emotes |
-| `lists/peds.json`, `lists/vehicles.json` | Models offered in the Actors panel |
+| `lists/peds.json`, `lists/vehicles.json`, `lists/props.json` | Models offered in the Actors panel |
+| `lists/full/*.json` | Every ped, vehicle and object model name (prop search, naming captured street entities) |
 
-Walking speeds, driving behaviour and the driver model are in `Config.Motion`.
+Walking speeds, driving behaviour and the driver model are in `Config.Motion`. The sample rate,
+the longest recording and the capture radius of recorded performances are in `Config.Take`.
 
 ## Building the interface
 
@@ -145,9 +155,21 @@ The build writes to `ui/`, which the resource serves.
 
 ## Known limits
 
-- Actors that move are steered by the game's own AI (path finding, driving). That looks natural,
-  but the timing is approximate and cannot be scrubbed: they move when a shot plays from its
-  start or is recorded, and stand at their start pose otherwise. There is no path recording.
+- Without a recorded performance, actors that move are steered by the game's own AI (path
+  finding, driving). That looks natural, but the timing is approximate and cannot be scrubbed:
+  they move when a shot plays from its start, and stand at their start pose otherwise. Record
+  the shot (Actors panel, Recorded performance) to make it repeatable.
+- A recorded performance stores where everyone is 20 times a second, not their animation. On
+  replay a vehicle gets its recorded pose and speed; a ped is sent along its recorded path and
+  walks it by itself (it is only put back when it strays more than `Config.Take.PedSnap`
+  metres), so peds repeat a shot closely, not to the centimetre, and a paused ped stands instead
+  of holding a stride. Emotes keep
+  playing while the shot is paused. A recording is at most three minutes long. After changing a
+  route or a start pose, record the shot again.
+- A prop only moves in a recording when it is marked "Can be knocked over"; at any other time,
+  and without that mark, it stays fixed where you put it. Vehicles, pedestrians and props
+  captured from the street are never deleted: the originals are only hidden on your own client
+  and keep living their life for everyone else.
 - A vehicle that has a destination gets a driver ped (`Config.Motion.DriverModel`) unless one of
   your actors sits in the driver seat.
 - Fades are drawn by the script: they show in live playback and in a screen capture, not inside a

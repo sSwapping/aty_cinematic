@@ -33,6 +33,7 @@ function S.StatePayload()
         undo = (Cine.History.Counts()), redo = select(2, Cine.History.Counts()),
         sequence = S.seq and S.seq.index or false,  -- every shot is playing one after another: which one now
         showPlayer = S.showPlayer == true,          -- the user's own character is in the picture
+        take = Cine.Takes.State(),                  -- a performance is being recorded: { mode, phase, count, actor }
     }
 end
 
@@ -158,7 +159,7 @@ end
 --- Backspace / closing the director aborts and discards the running clip.
 function S.Record(all)
     local cfg = Config.RockstarEditor
-    if not cfg.Enabled or S.rec or not S.active then return false end
+    if not cfg.Enabled or S.rec or Cine.Takes.rec or not S.active then return false end
     local St, TL = Cine.Store, Cine.Timeline
     if not St.project then return false end
     local shots = {}
@@ -248,7 +249,8 @@ function S.Record(all)
             S.rec.phase = 'play'
             if Config.Actors.RestartOnPlay then Cine.Actors.Restart() end
             TL.Play(shot, 0.0, false, true)
-            Cine.Motion.Start('shot')
+            -- a recorded performance moves its actors itself (Cine.Takes.Tick); the AI plays the rest
+            Cine.Motion.Start('shot', Cine.Takes.Held(shot))
             while TL.playing or TL.preloading do
                 Wait(0)
                 watchRec()
@@ -387,7 +389,7 @@ end
 
 function S.Play(shotId, from, loop, noPreload)
     local shot = Cine.Store.GetShot(shotId or Cine.Store.shotId)
-    if not shot then return false end
+    if not shot or Cine.Takes.rec then return false end
     Cine.Gizmo.Stop()
     Cine.Placer.Stop(true)
     Cine.Motion.PickStop()
@@ -395,15 +397,17 @@ function S.Play(shotId, from, loop, noPreload)
     local ok = Cine.Timeline.Play(shot, from, loop == nil and shot.loop or loop, noPreload)
     local fromStart = (from or 0.0) <= 0.05
     if ok and Config.Actors.RestartOnPlay and fromStart then Cine.Actors.Restart() end
-    -- actors only move when the shot plays from its start: the game's AI cannot be scrubbed
-    if ok and fromStart then Cine.Motion.Start('shot') else Cine.Motion.Reset() end
+    -- a recorded performance follows the playhead wherever it is (Cine.Takes.Tick). Whoever it
+    -- does not move is played by the game's AI, and that only from the start of the shot: the
+    -- AI cannot be scrubbed
+    if ok and fromStart then Cine.Motion.Start('shot', Cine.Takes.Held(shot)) else Cine.Motion.Reset() end
     return ok
 end
 
 --- Play every shot that has a camera move, one after another with a straight cut (the fades of
 --- the shots make it a dip to black). Pause, stop or Space ends it.
 function S.PlayAll()
-    if S.seq or S.rec or not S.active then return false end
+    if S.seq or S.rec or Cine.Takes.rec or not S.active then return false end
     local St, TL = Cine.Store, Cine.Timeline
     if not St.project then return false end
     local shots = {}
@@ -498,10 +502,30 @@ local function sendReadouts(cam, now)
     end
 end
 
+--- One frame while the user plays an actor himself (Cine.Takes, 'perform'): the game has the
+--- camera and the controls, the director only keeps the clock, the other actors and the samples.
+local function performFrame()
+    local TL, St, T = Cine.Timeline, Cine.Store, Cine.Takes
+    local ped = PlayerPedId()
+    if ped ~= S.ped then S.Close('ped_changed'); return end
+    if Config.Session.CloseOnDeath and IsPedDeadOrDying(ped, true) then S.Close('death'); return end
+    if IsControlJustPressed(0, Config.Controls.Exit) or IsDisabledControlJustPressed(0, Config.Controls.Exit) then T.Stop() end
+    SetEntityLocallyVisible(ped)    -- also when an admin menu made it invisible: the user steers it
+    local shot = St.CurrentShot()
+    TL.Tick(shot)
+    T.Tick(shot)
+    Cine.Env.Tick(Cine.Env.live)
+    Cine.Motion.Tick()
+    Cine.Persist.Tick()
+    St.Flush(GetGameTimer())
+end
+
 local function frame(token)
     local dt = math.min(GetFrameTime(), 0.1)
     local now = GetGameTimer()
     local I, TL, St = Cine.Input, Cine.Timeline, Cine.Store
+
+    if S.perform then performFrame(); return end
 
     I.DisableControls()
     I.Tick()
@@ -516,6 +540,7 @@ local function frame(token)
 
     local shot = St.CurrentShot()
     local result = TL.Tick(shot)
+    Cine.Takes.Tick(shot)       -- recorded performance: the actors follow the playhead
 
     local cam, env = nil, nil
     if TL.Active() and shot then
@@ -704,6 +729,8 @@ function S.Close(reason)
     S.closing = true
     S.seq = nil
     if S.rec then step('rec', S.RecordAbort); Cine.Notify(_L('rec_aborted'), 'error') end
+    step('take', Cine.Takes.Abort)      -- gives the user's character back if he was playing an actor
+    S.perform = nil
     S.active = false
     S.token = S.token + 1 -- invalidates the loop and every pending thread of this session
     local ped = S.ped
@@ -717,6 +744,7 @@ function S.Close(reason)
     step('timeline', Cine.Timeline.Reset)
     step('env', Cine.Env.Restore)
     step('actors', Cine.Actors.DespawnAll)
+    step('takes', Cine.Takes.Clear)
     step('shake', Cine.Shake.Reset)
     step('camera', Cine.Camera.Destroy)
     step('focus', ClearFocus)

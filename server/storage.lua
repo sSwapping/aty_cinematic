@@ -37,6 +37,7 @@ local function writeFile(path, data)
 end
 
 local function projectPath(id) return 'data/projects/' .. id .. '.json' end
+local function takePath(id, takeId) return ('data/takes/%s__%s.json'):format(id, takeId) end
 local function backupPath(id) return 'data/projects/' .. id .. '.bak.json' end
 
 local function loadIndex()
@@ -56,7 +57,14 @@ local function loadIndex()
                         updated = math.floor(S.Num(e.updated, 0, 4e9, 0)),
                         bytes = math.floor(S.Num(e.bytes, 0, 1e9, 0)),
                         shots = math.floor(S.Num(e.shots, 0, 1e6, 0)),
+                        takes = {},     -- ids of the recordings that have a file
                     }
+                    local entry = index[#index]
+                    if type(e.takes) == 'table' then
+                        for j = 1, math.min(#e.takes, Config.Take.MaxPerProject) do
+                            if S.Id(e.takes[j]) then entry.takes[#entry.takes + 1] = e.takes[j] end
+                        end
+                    end
                 end
             end
         else
@@ -110,7 +118,7 @@ function Storage.Create(name)
     local doc = S.NewProject(id, name, now)
     local enc = json.encode(doc)
     if not writeFile(projectPath(id), enc) then return nil, 'write_failed' end
-    index[#index + 1] = { id = id, name = doc.name, created = now, updated = now, bytes = #enc, shots = 0 }
+    index[#index + 1] = { id = id, name = doc.name, created = now, updated = now, bytes = #enc, shots = 0, takes = {} }
     if not saveIndex() then return nil, 'write_failed' end
     return id, doc
 end
@@ -186,6 +194,13 @@ function Storage.Duplicate(id, newName)
     if not raw then return nil, 'missing_file' end
     local ok, decoded = pcall(json.decode, raw)
     if not ok or type(decoded) ~= 'table' then return nil, 'bad_json' end
+    local used = {}     -- recordings the copy still plays
+    if type(decoded.shots) == 'table' then
+        for _, sh in ipairs(decoded.shots) do
+            local ref = type(sh) == 'table' and S.TakeRef(sh.take) or nil
+            if ref then used[ref.id] = true end
+        end
+    end
     local newId = Storage.NewId()
     decoded.id = newId
     decoded.name = S.Name(newName, nil) or (entry.name .. ' copy')
@@ -195,7 +210,12 @@ function Storage.Duplicate(id, newName)
     doc.created, doc.updated = now, now
     local enc = json.encode(doc)
     if not writeFile(projectPath(newId), enc) then return nil, 'write_failed' end
-    index[#index + 1] = { id = newId, name = doc.name, created = now, updated = now, bytes = #enc, shots = #doc.shots }
+    local takes = {}
+    for _, takeId in ipairs(entry.takes or {}) do
+        local raw = used[takeId] and LoadResourceFile(RES, takePath(id, takeId)) or nil
+        if raw and raw ~= '' and writeFile(takePath(newId, takeId), raw) then takes[#takes + 1] = takeId end
+    end
+    index[#index + 1] = { id = newId, name = doc.name, created = now, updated = now, bytes = #enc, shots = #doc.shots, takes = takes }
     saveIndex()
     return newId
 end
@@ -205,6 +225,7 @@ end
 function Storage.Delete(id)
     local _, i = find(id)
     if not i then return false, 'unknown_project' end
+    for _, takeId in ipairs(index[i].takes or {}) do writeFile(takePath(id, takeId), '') end
     writeFile(projectPath(id), '')
     writeFile(backupPath(id), '')
     table.remove(index, i)
@@ -212,6 +233,74 @@ function Storage.Delete(id)
     return true
 end
 
+-- Recordings -----------------------------------------------------------------------------------
+-- One file per recording, next to the project that plays it. The project only names them
+-- (shot.take.id); the index remembers which files exist so they can be emptied again.
+
+--- Validate + write one recording of a project. Returns ok, reason, bytes, savedAt.
+function Storage.SaveTake(id, takeId, rawJson)
+    if not S.Id(id) or not S.Id(takeId) then return false, 'bad_id' end
+    local entry = find(id)
+    if not entry then return false, 'unknown_project' end
+    if type(rawJson) ~= 'string' or #rawJson == 0 then return false, 'bad_payload' end
+    if #rawJson > Config.Storage.MaxTakeBytes then return false, 'too_large' end
+    local ok, decoded = pcall(json.decode, rawJson)
+    if not ok or type(decoded) ~= 'table' then return false, 'bad_json' end
+    local doc = S.Take(decoded)
+    if not doc or doc.id ~= takeId then return false, 'bad_schema' end
+    entry.takes = entry.takes or {}
+    local known = false
+    for _, t in ipairs(entry.takes) do known = known or t == takeId end
+    if not known and #entry.takes >= Config.Take.MaxPerProject then return false, 'max_takes' end
+    local enc = json.encode(doc)
+    if #enc > Config.Storage.MaxTakeBytes then return false, 'too_large' end
+    if not writeFile(takePath(id, takeId), enc) then return false, 'write_failed' end
+    if not known then
+        entry.takes[#entry.takes + 1] = takeId
+        saveIndex()
+    end
+    return true, nil, #enc, os.time()
+end
+
+--- Raw JSON of one recording of a project, or nil.
+function Storage.ReadTake(id, takeId)
+    if not S.Id(id) or not S.Id(takeId) then return nil end
+    local entry = find(id)
+    if not entry then return nil end
+    for _, t in ipairs(entry.takes or {}) do
+        if t == takeId then
+            local raw = LoadResourceFile(RES, takePath(id, takeId))
+            if raw and raw ~= '' then return raw end
+            return nil
+        end
+    end
+    return nil
+end
+
+--- Empty the recordings no shot of the saved project plays any more. Called when the project is
+--- opened: nobody has an undo step then that could bring one of them back.
+function Storage.SweepTakes(id)
+    local entry = find(id)
+    if not entry or not entry.takes or #entry.takes == 0 then return end
+    local raw = LoadResourceFile(RES, projectPath(id))
+    local ok, decoded = pcall(json.decode, raw or '')
+    if not ok or type(decoded) ~= 'table' or type(decoded.shots) ~= 'table' then return end
+    local used = {}
+    for _, sh in ipairs(decoded.shots) do
+        local ref = type(sh) == 'table' and S.TakeRef(sh.take) or nil
+        if ref then used[ref.id] = true end
+    end
+    local keep = {}
+    for _, takeId in ipairs(entry.takes) do
+        if used[takeId] then keep[#keep + 1] = takeId else writeFile(takePath(id, takeId), '') end
+    end
+    if #keep ~= #entry.takes then
+        entry.takes = keep
+        saveIndex()
+    end
+end
+
 -- Checked at start, so a server that cannot save says so at boot and not after a scene is built.
 -- Writing nothing to the KEEP file leaves it as it is.
 writeFile('data/projects/KEEP', '')
+writeFile('data/takes/KEEP', '')

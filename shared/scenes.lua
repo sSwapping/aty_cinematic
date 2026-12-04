@@ -247,7 +247,7 @@ function CineScenesMeta()
     for _, s in ipairs(CineScenes) do
         local peds, vehicles = 0, 0
         for _, a in ipairs(s.actors) do
-            if a.kind == 'vehicle' then vehicles = vehicles + 1 else peds = peds + 1 end
+            if a.kind == 'vehicle' then vehicles = vehicles + 1 elseif a.kind ~= 'prop' then peds = peds + 1 end
         end
         out[#out + 1] = { id = s.id, group = s.group, peds = peds, vehicles = vehicles, lights = #s.lights, move = s.move or false, look = s.look or false }
     end

@@ -13,6 +13,7 @@ local run = {}        -- [actor id] = { phase = 'wait' | 'go' | 'turn' | 'done',
 local drivers = {}    -- [actor id] = driver ped of a vehicle actor
 local clock0 = 0      -- preview: game timer when it started
 local lastT = 0.0     -- shot: playhead of the previous frame (a loop is seen as a jump back)
+local skipped = nil   -- shot: { [actor id] = true } left alone by this run (a recording moves them)
 local pick = nil      -- destination picking, see MO.Pick
 
 local function notify()
@@ -31,6 +32,11 @@ local function seatedDriver(vehId)
         if a.seat and a.seat.veh == vehId and a.seat.idx == -1 and a.kind ~= 'vehicle' then return a end
     end
     return nil
+end
+
+--- Whether a vehicle actor goes anywhere: by a route, or by a recording of a shot.
+local function driven(a)
+    return a.move ~= nil or Cine.Takes.Drives(a.id)
 end
 
 --- The driver this module made for a vehicle actor (not a ped actor in the driver seat), or nil.
@@ -60,13 +66,13 @@ end
 --- driver seat, else one made for it. Yields when a driver has to be made.
 function MO.SyncDriver(a)
     if a.kind ~= 'vehicle' then return end
-    if not a.move or seatedDriver(a.id) then dropDriver(a.id); return end
+    if not driven(a) or seatedDriver(a.id) then dropDriver(a.id); return end
     MO.Driver(a)
 end
 
 --- The driver made for a vehicle actor that has a move; made on first use. Yields (model load).
 function MO.Driver(a)
-    if a.kind ~= 'vehicle' or not a.move or seatedDriver(a.id) then return nil end
+    if a.kind ~= 'vehicle' or not driven(a) or seatedDriver(a.id) then return nil end
     local d = drivers[a.id]
     if d and DoesEntityExist(d) then return d end
     if not Cine.Actors.GetEntity(a.id) then return nil end
@@ -82,7 +88,7 @@ function MO.Driver(a)
         SetModelAsNoLongerNeeded(hash)
         return d
     end
-    if not HasModelLoaded(hash) or not veh or Cine.Store.GetActor(a.id) ~= a or not a.move or seatedDriver(a.id) then
+    if not HasModelLoaded(hash) or not veh or Cine.Store.GetActor(a.id) ~= a or not driven(a) or seatedDriver(a.id) then
         SetModelAsNoLongerNeeded(hash)
         return nil
     end
@@ -113,7 +119,7 @@ end
 function MO.Home(a)
     local e = Cine.Actors.GetEntity(a.id)
     if not e then return end
-    if a.kind == 'vehicle' then
+    if not CineSchema.IsPed(a) then     -- a vehicle or a prop
         local d = driverOf(a)
         if d then ClearPedTasks(d) end
         FreezeEntityPosition(e, false)
@@ -236,15 +242,15 @@ end
 
 --- Start the moves from the start poses. mode = 'shot' (delays count on the playhead, follows
 --- the timeline) or 'preview' (delays count from now, runs until MO.Reset). Returns whether
---- anything moves.
-function MO.Start(mode)
+--- anything moves. except = { [actor id] = true }: those are left alone (the user plays them).
+function MO.Start(mode, except)
     local p = Cine.Store.project
     if not p then return false end
     MO.PickStop()
     MO.Reset()
     local n = 0
     for _, a in ipairs(p.actors) do
-        if a.move and not a.hidden and Cine.Actors.GetEntity(a.id) then
+        if a.move and not a.hidden and not (except and except[a.id]) and Cine.Actors.GetEntity(a.id) then
             MO.Home(a)
             run[a.id] = { phase = 'wait', leg = 0 }
             n = n + 1
@@ -252,6 +258,7 @@ function MO.Start(mode)
     end
     if n == 0 then return false end
     MO.mode = mode == 'preview' and 'preview' or 'shot'
+    skipped = except
     clock0, lastT = GetGameTimer(), 0.0
     notify()
     return true
@@ -265,7 +272,7 @@ function MO.Tick()
     local gate   -- seconds on the clock the delays count on; -1 = the clock is not running
     if MO.mode == 'shot' then
         if TL.playing then
-            if TL.t + 0.25 < lastT then MO.Start('shot'); return end   -- the shot looped
+            if TL.t + 0.25 < lastT then MO.Start('shot', skipped); return end   -- the shot looped
             lastT = TL.t
             gate = TL.t
         elseif TL.preloading then
@@ -375,7 +382,7 @@ function MO.Pick(ids)
     local list, seen = {}, {}
     for _, id in ipairs(ids) do
         local a = Cine.Store.GetActor(id)
-        if a and not seen[id] then
+        if a and a.kind ~= 'prop' and not seen[id] then
             seen[id] = true
             list[#list + 1] = a
         end

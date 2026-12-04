@@ -84,7 +84,8 @@ function PL.Start(ids)
             id = a.id,
             origin = { pos = { a.pos[1], a.pos[2], a.pos[3] }, rot = { a.rot[1], a.rot[2], a.rot[3] } },
             dx = a.pos[1] - anchor.pos[1], dy = a.pos[2] - anchor.pos[2],
-            lift = a.kind ~= 'vehicle' and 1.0 or nil,     -- vehicles: measured once the entity exists
+            lift = CineSchema.IsPed(a) and 1.0 or nil,     -- vehicles and props: measured once the entity exists
+            low = a.kind == 'prop' and 0.0 or 0.1,         -- a prop may have its origin on the ground
         }
     end
     PL.active, PL.id, PL.count = true, anchor.id, #list
@@ -151,7 +152,7 @@ function PL.Tick()
                 SetEntityAlpha(e, cfg.Alpha, false)
                 ghosts[e] = true
             end
-            if not m.lift then m.lift = M.Clamp(GetEntityHeightAboveGround(e), 0.1, 2.0) end
+            if not m.lift then m.lift = M.Clamp(GetEntityHeightAboveGround(e), m.low or 0.1, 2.0) end
         end
     end
 

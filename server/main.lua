@@ -79,10 +79,29 @@ function RegisterCallbacks()
     end))
 
     Modules.RegisterCallback('aty_cinematic:load', guarded(function(src, a)
-        if a.kind ~= 'project' then return { ok = false, reason = 'bad_kind' } end
         local id = CineSchema.Id(a.id)
         local reqId = math.floor(CineSchema.Num(a.reqId, 0, 2147483647, 0))
         if not id then return { ok = false, reason = 'bad_id' } end
+        if a.kind == 'takes' then
+            -- the recordings a project plays: one latent event each
+            local sent, missing = 0, {}
+            if type(a.takeIds) == 'table' then
+                for i = 1, math.min(#a.takeIds, Config.Take.MaxPerProject) do
+                    local takeId = CineSchema.Id(a.takeIds[i])
+                    local raw = takeId and Storage.ReadTake(id, takeId) or nil
+                    if raw then
+                        TriggerLatentClientEvent(EV_LOADED, src, Config.Storage.LatentBps,
+                            { reqId = 0, kind = 'take', id = id, takeId = takeId, json = raw })
+                        sent = sent + 1
+                    elseif takeId then
+                        missing[#missing + 1] = takeId
+                    end
+                end
+            end
+            return { ok = true, sent = sent, missing = missing }
+        end
+        if a.kind ~= 'project' then return { ok = false, reason = 'bad_kind' } end
+        Storage.SweepTakes(id)
         local raw = Storage.Read(id)
         if not raw then return { ok = false, reason = 'not_found' } end
         TriggerLatentClientEvent(EV_LOADED, src, Config.Storage.LatentBps,
@@ -119,17 +138,23 @@ RegisterNetEvent(EV_SAVE, function(payload)
     if type(payload) ~= 'table' then return end
     local reqId = math.floor(CineSchema.Num(payload.reqId, 0, 2147483647, 0))
 
+    local takeId = payload.kind == 'take' and CineSchema.Id(payload.takeId) or nil
     local function ack(ok, reason, bytes, savedAt)
-        TriggerClientEvent(EV_SAVED, src, { reqId = reqId, ok = ok, reason = reason, bytes = bytes, savedAt = savedAt })
+        TriggerClientEvent(EV_SAVED, src, { reqId = reqId, ok = ok, reason = reason, bytes = bytes, savedAt = savedAt,
+            kind = payload.kind == 'take' and 'take' or 'project', takeId = takeId })
     end
 
     if not allowed(src) then return ack(false, 'denied') end
     if busy[src] then return ack(false, 'busy') end
     busy[src] = true
     local ok, a, b, c, d = pcall(function()
-        if payload.kind ~= 'project' then return false, 'bad_kind' end
         local id = CineSchema.Id(payload.id)
         if not id then return false, 'bad_id' end
+        if payload.kind == 'take' then
+            if not takeId then return false, 'bad_id' end
+            return Storage.SaveTake(id, takeId, payload.json)
+        end
+        if payload.kind ~= 'project' then return false, 'bad_kind' end
         return Storage.Save(id, payload.json)
     end)
     busy[src] = nil

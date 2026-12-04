@@ -1,4 +1,4 @@
--- Local (non-networked) actors: peds, owner clone, vehicles. Static staging only (MVP).
+-- Local (non-networked) actors: peds, owner clone, vehicles, props. Static staging only (MVP).
 -- Entities exist only on this client; the model pin is released right after each create.
 Cine.Actors = { ent = {}, selected = {} }   -- selected = ids of the actors picked in the Actors panel
 local A = Cine.Actors
@@ -55,7 +55,7 @@ end
 
 --- Put the entity at the stored transform; a ped with a seat goes into its vehicle instead.
 function A.Place(a, e)
-    if a.kind ~= 'vehicle' then
+    if CineSchema.IsPed(a) then
         local veh = a.seat and A.GetEntity(a.seat.veh) or nil
         if veh then
             if GetPedInVehicleSeat(veh, a.seat.idx) ~= e then
@@ -68,7 +68,7 @@ function A.Place(a, e)
     end
     local p, r = a.pos, a.rot
     SetEntityCoordsNoOffset(e, p[1] + 0.0, p[2] + 0.0, p[3] + 0.0, false, false, false)
-    if a.kind == 'vehicle' then
+    if not CineSchema.IsPed(a) then
         SetEntityRotation(e, r[1] + 0.0, r[2] + 0.0, r[3] + 0.0, 2, true)
     else
         SetEntityHeading(e, r[3] + 0.0)
@@ -79,7 +79,7 @@ end
 --- stands now (it walked there) instead of on its stored pose. Returns ok.
 function A.PlayAnim(a, stay)
     local e = A.GetEntity(a.id)
-    if not e or a.kind == 'vehicle' then return false end
+    if not e or not CineSchema.IsPed(a) then return false end
     if not stay and A.Seated(a) then return false end   -- in a car: the emote waits until it got out
     FreezeEntityPosition(e, false)
     if not stay then
@@ -184,6 +184,14 @@ function A.Spawn(a, fresh)
             if not e or e == 0 then e = nil end
         end
         SetModelAsNoLongerNeeded(hash) -- always release, also when the create failed
+    elseif a.kind == 'prop' then
+        local hash = GetHashKey(a.model)
+        local loaded = loadVehicleModel(hash)
+        if loaded and Cine.Session.token == token then
+            e = CreateObjectNoOffset(hash, p[1] + 0.0, p[2] + 0.0, p[3] + 0.0, false, false, false)
+            if not e or e == 0 then e = nil end
+        end
+        SetModelAsNoLongerNeeded(hash)
     end
 
     if not e then
@@ -212,7 +220,8 @@ function A.Spawn(a, fresh)
         return nil
     end
 
-    settle(e, a.kind ~= 'vehicle')
+    settle(e, CineSchema.IsPed(a))
+    if a.look then Cine.Takes.Dress(e, a.look) end   -- a captured pedestrian: dressed as it was
     if a.kind == 'vehicle' then
         if a.props and Modules.SetVehicleProperties ~= nil then pcall(Modules.SetVehicleProperties, e, a.props) end
         SetVehicleEngineOn(e, true, true, true)
@@ -227,6 +236,13 @@ function A.Spawn(a, fresh)
             a.rot = { r.x, r.y, r.z }
             Cine.Store.Touch()
         end
+    elseif a.kind == 'prop' and fresh then
+        -- on the ground wherever the origin of the model is; the pose it got is the one that is kept
+        SetEntityRotation(e, a.rot[1] + 0.0, a.rot[2] + 0.0, a.rot[3] + 0.0, 2, true)
+        PlaceObjectOnGroundProperly(e)
+        local c = GetEntityCoords(e)
+        a.pos = { c.x, c.y, c.z }
+        Cine.Store.Touch()
     end
     A.ent[a.id] = e
     A.Show(a, e)
@@ -255,7 +271,7 @@ function A.Rest(a)
     local e = A.GetEntity(a.id)
     if not e then return end
     A.Show(a, e)
-    if a.kind == 'vehicle' then
+    if not CineSchema.IsPed(a) then
         FreezeEntityPosition(e, false)
         SetEntityVelocity(e, 0.0, 0.0, 0.0)
         A.Place(a, e)

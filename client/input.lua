@@ -75,7 +75,8 @@ end
 
 local function whenActive(fn)
     return function()
-        if not Cine.Session.active or I.typing or Cine.Session.rec then return end
+        -- recording a clip, or the user plays an actor: the keys belong to the game
+        if not Cine.Session.active or I.typing or Cine.Session.rec or Cine.Session.perform then return end
         local ok, err = pcall(fn)
         if not ok then Cine.Err('key handler failed: %s', tostring(err)) end
     end

@@ -221,7 +221,7 @@ end)
 
 cb('actorAdd', true, function(d)
     local kind = d.kind
-    if kind ~= 'ped' and kind ~= 'vehicle' and kind ~= 'clone' then return { ok = false } end
+    if kind ~= 'ped' and kind ~= 'vehicle' and kind ~= 'clone' and kind ~= 'prop' then return { ok = false } end
     local a = St.ActorAdd({ kind = kind, model = str(d.model, 64), useMyCar = d.useMyCar == true })
     if a then
         -- a new actor goes straight onto the mouse: point, turn with the wheel, click to drop
@@ -329,9 +329,20 @@ cb('actorsMove', true, function(d)
     end
     return { ok = n > 0, applied = n }
 end)
+-- Recorded performance of the current shot (Cine.Takes). mode = 'actors' | 'perform' | 'world'.
+cb('takeRecord', true, function(d)
+    local mode = d.mode
+    if mode ~= 'actors' and mode ~= 'perform' and mode ~= 'world' then return { ok = false } end
+    return { ok = Cine.Takes.Record(mode, str(d.id)) == true }
+end)
+cb('takeStop', true, function() return { ok = Cine.Takes.Stop() == true } end)
+cb('takeDelete', true, function(d) return { ok = Cine.Takes.Delete(str(d.id)) == true } end)
+
 cb('movePreview', true, function()
+    if Cine.Takes.rec then return { ok = false } end
     Cine.Gizmo.Stop()
     Cine.Placer.Stop(true)
+    Cine.Takes.Release()    -- a recording that holds the actors lets go: this is the live route
     local ok = Cine.Motion.Start('preview')
     if not ok then Cine.Notify(_L('move_none'), 'error') end
     return { ok = ok }
@@ -453,12 +464,14 @@ end)
 
 -- Lookups / notifications ----------------------------------------------------------------------------
 
-local LOOKUP = { ped = 'peds', vehicle = 'vehicles', timecycle = 'timecycles', anim = 'anims', shared = 'shared' }
+local LOOKUP = { ped = 'peds', vehicle = 'vehicles', prop = 'props', timecycle = 'timecycles', anim = 'anims', shared = 'shared' }
 
 cb('lookup', true, function(d)
     local file = LOOKUP[d.kind]
     if not file then return { ok = false } end
     local q = (str(d.q, 40) or ''):lower() -- length-capped before any pattern
+    -- props: a short labelled list to start with; typing searches every object model of the game
+    if d.kind == 'prop' and #q >= 2 then file = 'full/objects' end
     local list = Cine.List(file)
     local items = {}
     for i = 1, #list do

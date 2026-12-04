@@ -209,6 +209,7 @@ function St.Unload()
     Cine.Timeline.Reset()
     Cine.Actors.DespawnAll()
     St.project, St.shotId, St.dirty = nil, nil, false
+    Cine.Takes.OnProject(nil)
     Cine.History.Reset()
     St.PushNow()
 end
@@ -228,6 +229,7 @@ function St.Load(doc)
         Cine.Rigs.Set('free', nil, Cine.Camera.state)
     end
     Cine.Actors.SpawnAll(doc.actors)
+    Cine.Takes.OnProject(doc)   -- the recordings its shots play come from the server
     if not St.shotId then St.ShotAdd() end -- an empty project starts with one shot, ready for F
     Cine.History.Reset()
     St.PushNow()
@@ -282,6 +284,15 @@ function St.ShotUpdate(id, patch)
     end
     if patch.fadeIn ~= nil then shot.fadeIn = S.Num(patch.fadeIn, 0.0, Config.Fade.Max, shot.fadeIn or 0.0) end
     if patch.fadeOut ~= nil then shot.fadeOut = S.Num(patch.fadeOut, 0.0, Config.Fade.Max, shot.fadeOut or 0.0) end
+    St.Touch()
+    return true
+end
+
+--- Give a shot its recorded performance (ref = { id, len, ids }, see Cine.Takes) or take it away.
+function St.ShotTake(id, ref)
+    local shot = St.GetShot(id)
+    if not shot then return false end
+    shot.take = type(ref) == 'table' and S.TakeRef(ref) or nil
     St.Touch()
     return true
 end
@@ -564,7 +575,7 @@ function St.ActorAdd(args)
     if #p.actors >= Config.Actors.Max then Cine.Notify(_L('max_actors'), 'error'); return nil end
     local kind = args.kind
     local cam = Cine.Camera.state
-    local lift = kind == 'vehicle' and 0.8 or 1.0
+    local lift = kind == 'vehicle' and 0.8 or (kind == 'prop' and 0.0 or 1.0)
     local raw = {
         id = nextId('act_', p.actors), kind = kind, model = args.model,
         pos = frontOfCamera(6.0, lift),
@@ -625,6 +636,7 @@ function St.ActorUpdate(id, patch)
     if patch.name ~= nil then a.name = S.Name(patch.name, a.name) end
     if type(patch.pos) == 'table' then a.pos = S.Vec3(patch.pos, a.pos) end
     if type(patch.rot) == 'table' then a.rot = S.Vec3(patch.rot, a.rot) end
+    if a.kind == 'prop' and patch.dyn ~= nil then a.dyn = patch.dyn == true or nil end
     local e = Cine.Actors.GetEntity(id)
     if e and (patch.pos or patch.rot) then Cine.Actors.Place(a, e) end
     St.Touch()
@@ -652,7 +664,7 @@ end
 --- item = { a = { dict, name, flag }, b = { dict, name, flag } }. Returns ok.
 function St.ActorsPair(idA, idB, item, gap)
     local a, b = St.GetActor(idA), St.GetActor(idB)
-    if not a or not b or a == b or a.kind == 'vehicle' or b.kind == 'vehicle' or type(item) ~= 'table' then return false end
+    if not a or not b or a == b or not S.IsPed(a) or not S.IsPed(b) or type(item) ~= 'table' then return false end
     local function clip(raw)
         if type(raw) ~= 'table' then return nil end
         local dict, name = S.Ident(raw.dict, 80), S.Ident(raw.name, 80)
@@ -685,7 +697,7 @@ end
 --- Set / clear the animation or scenario of a ped actor. args = { dict, name, flag } or { scenario } or {} (clear).
 function St.ActorAnim(id, args)
     local a = St.GetActor(id)
-    if not a or a.kind == 'vehicle' then return false end
+    if not a or not S.IsPed(a) then return false end
     args = type(args) == 'table' and args or {}
     unpair(a)
     a.anim, a.scenario = nil, nil
@@ -766,7 +778,7 @@ function St.ActorsSeat(ids, vehId, first)
         local idx = math.floor(S.Num(first, -1, 14, -1))
         for _, id in ipairs(ids) do
             local a = St.GetActor(id)
-            if a and a.kind ~= 'vehicle' then
+            if a and S.IsPed(a) then
                 while taken[idx] do idx = idx + 1 end
                 if idx > seats - 2 then break end       -- seats are numbered -1 .. seats - 2
                 if a.seat then touched[a.seat.veh] = true end
@@ -817,6 +829,8 @@ function St.Restore(doc, shotId)
     Cine.Gizmo.Stop()
     Cine.Placer.Stop(true)
     Cine.Motion.PickStop()
+    Cine.Takes.Abort()
+    Cine.Takes.Repose()     -- the actors are put on the document again below
     Cine.Motion.Reset()
     if Cine.Timeline.playing then Cine.Timeline.Pause() end
     local keep = {}
@@ -911,6 +925,14 @@ function St.ActorDelete(id)
                     out[b.id] = true
                 end
             end
+            -- its recorded poses go with it: the next actor may get the same id
+            for _, sh in ipairs(p.shots) do
+                if sh.take then
+                    for j = #sh.take.ids, 1, -1 do
+                        if sh.take.ids[j] == id then table.remove(sh.take.ids, j) end
+                    end
+                end
+            end
             Cine.Actors.Remove(id)
             table.remove(p.actors, i)
             St.Touch()
@@ -924,13 +946,13 @@ end
 function St.ActorDropAtCamera(id)
     local a = St.GetActor(id)
     if not a then return false end
-    a.pos = frontOfCamera(6.0, a.kind == 'vehicle' and 0.8 or 1.0)
+    a.pos = frontOfCamera(6.0, a.kind == 'vehicle' and 0.8 or (a.kind == 'prop' and 0.0 or 1.0))
     local e = Cine.Actors.GetEntity(id)
     if e then
         Cine.Actors.Place(a, e)
-        if a.kind == 'vehicle' then
+        if not S.IsPed(a) then
             FreezeEntityPosition(e, false)
-            SetVehicleOnGroundProperly(e)
+            if a.kind == 'vehicle' then SetVehicleOnGroundProperly(e) else PlaceObjectOnGroundProperly(e) end
             FreezeEntityPosition(e, true)
             local c = GetEntityCoords(e)
             a.pos = { c.x, c.y, c.z }

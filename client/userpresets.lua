@@ -122,7 +122,7 @@ function UP.Meta()
     for _, s in ipairs(CineUserScenes) do
         local peds, vehicles = 0, 0
         for _, a in ipairs(s.actors) do
-            if a.kind == 'vehicle' then vehicles = vehicles + 1 else peds = peds + 1 end
+            if a.kind == 'vehicle' then vehicles = vehicles + 1 elseif a.kind ~= 'prop' then peds = peds + 1 end
         end
         out.scenes[#out.scenes + 1] = { id = s.id, name = s.name, group = 'mine', own = true, peds = peds, vehicles = vehicles, lights = #s.lights, move = true, look = false, cam = s.keys ~= nil }
     end

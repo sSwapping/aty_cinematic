@@ -187,7 +187,7 @@ Config.Env = {
 
 -- Actors -------------------------------------------------------------------------------------
 Config.Actors = {
-    Max = 12,
+    Max = 24,
     -- When a shot starts playing from its beginning (Space, or a Rockstar Editor take), emotes that
     -- play once (a salute, a handshake) start again, and two-person emotes start in step.
     RestartOnPlay = true,
@@ -208,6 +208,21 @@ Config.Fade = { Max = 10.0 }
 
 -- The user's own scene and camera move presets, kept on their computer (resource KVP).
 Config.UserPresets = { MaxScenes = 24, MaxMoves = 24, Key = 'aty_cinematic:presets' }
+
+-- Recorded performance of a shot (a "take"): where every actor is at each moment of the shot.
+-- Once a shot has one, playing it puts the actors on the recorded poses (the same every time,
+-- also while scrubbing) instead of letting the game's AI walk and drive them again.
+Config.Take = {
+    Hz = 20,                -- samples per second (poses in between are interpolated)
+    MaxSeconds = 180,       -- longest recording
+    MaxPerProject = 64,     -- recordings kept on the server for one project
+    MinMove = 0.15,         -- metres: an actor that moved less than this is not recorded (it just stands)
+    PedSnap = 1.0,          -- metres: a replayed ped walks by itself; this far off its recorded spot it is put back
+    Countdown = 3,          -- seconds before your own performance starts
+    WorldProps = 40,        -- loose street props followed during a capture (kept only if something moved them)
+    WorldRadius = 80.0,     -- metres around the camera: traffic and pedestrians that are captured
+    WorldMax = 12,          -- most of them captured in one go (nearest first)
+}
 
 -- Actors that move during a shot: a ped walks or runs to a point, a vehicle is driven there by a
 -- driver ped. The game's own AI does the moving, so the motion looks natural but its timing is
@@ -254,6 +269,7 @@ Config.Output = {
 Config.Storage = {
     MaxProjects = 200,
     MaxProjectBytes = 524288,
+    MaxTakeBytes = 4194304,         -- one recording (JSON)
     LatentBps = 1000000,
     Backup = true,
     AutosaveSec = 120,              -- 0 = off; autosave only when dirty
@@ -322,6 +338,18 @@ Locales = {
         preset_need_stage = 'Nothing on stage to save: add actors or lights first.',
         preset_need_keys = 'The shot needs at least two keyframes to be saved as a move.',
         preset_full = 'No room for another preset: delete one first.',
+        take_need_actor = 'Pick one actor to play yourself.',
+        take_busy = 'Stop what is running first.',
+        take_empty = 'Nothing moved, so nothing was recorded.',
+        take_done = 'Recorded %s s with %s actor(s). The shot now plays this recording.',
+        take_world_none = 'No traffic or pedestrians near the camera.',
+        take_world_done = 'Captured %s from the street.',
+        take_too_large = 'The recording is too large to save. Record a shorter shot.',
+        take_save_failed = 'The recording could not be saved: %s',
+        take_deleted = 'Recording deleted. The shot plays live again.',
+        take_name_car = 'Traffic',
+        take_name_ped = 'Pedestrian',
+        take_name_prop = 'Street prop',
         scene_removed = 'Scene removed: %d actor(s), %d light(s).',
         stage_cleared = 'Everything removed: %d actor(s), %d light(s).',
         scene_shot_deleted = 'Shot deleted. The actors of that scene are still there: Presets > Scenes > Placed removes them.',
@@ -360,6 +388,18 @@ Locales = {
         preset_need_stage = 'Kaydedilecek bir şey yok: önce aktör ya da ışık ekle.',
         preset_need_keys = 'Hareket olarak kaydetmek için çekimde en az iki keyframe olmalı.',
         preset_full = 'Yeni preset için yer yok: önce birini sil.',
+        take_need_actor = 'Kendin oynamak için tek bir aktör seç.',
+        take_busy = 'Önce çalışan işlemi durdur.',
+        take_empty = 'Hiçbir şey hareket etmedi, kayıt alınmadı.',
+        take_done = '%s sn, %s aktör kaydedildi. Çekim artık bu kaydı oynatıyor.',
+        take_world_none = 'Kameranın yakınında trafik ya da yaya yok.',
+        take_world_done = 'Sokaktan %s tane alındı.',
+        take_too_large = 'Kayıt kaydedilemeyecek kadar büyük. Daha kısa bir çekim kaydet.',
+        take_save_failed = 'Kayıt kaydedilemedi: %s',
+        take_deleted = 'Kayıt silindi. Çekim yeniden canlı oynuyor.',
+        take_name_car = 'Trafik',
+        take_name_ped = 'Yaya',
+        take_name_prop = 'Sokak propu',
         scene_removed = 'Sahne kaldırıldı: %d aktör, %d ışık.',
         stage_cleared = 'Hepsi kaldırıldı: %d aktör, %d ışık.',
         scene_shot_deleted = 'Çekim silindi. O sahnenin aktörleri duruyor: Hazır > Sahne > Yerleştirilenler bölümünden kaldırabilirsin.',

@@ -18,7 +18,7 @@ const project = useProject()
 const ui = useUi()
 
 // add ------------------------------------------------------------------------------------------
-const addKind = ref('ped') // ped | vehicle
+const addKind = ref('ped') // ped | vehicle | prop
 const query = ref('')
 const results = ref([])
 const useMyCar = ref(false)
@@ -44,7 +44,12 @@ async function add(kind, model) {
 const ids = computed(() => ui.selActorIds.filter((id) => project.actors.some((a) => a.id === id)))
 const selected = computed(() => project.actors.filter((a) => ids.value.includes(a.id)))
 const sel = computed(() => (selected.value.length === 1 ? selected.value[0] : null))
-const peds = computed(() => selected.value.filter((a) => a.kind !== 'vehicle'))
+const isPerson = (a) => a.kind === 'ped' || a.kind === 'clone'
+const peds = computed(() => selected.value.filter(isPerson))
+const props = computed(() => selected.value.filter((a) => a.kind === 'prop'))
+const movable = computed(() => selected.value.filter((a) => a.kind !== 'prop'))
+// a prop the game's physics may move while a shot is recorded (it can be knocked over)
+const setDyn = (v) => props.value.forEach((a) => fetchNui('actorUpdate', { id: a.id, patch: { dyn: v } }))
 
 function toggle(id) {
   ui.selectActors(ids.value.includes(id) ? ids.value.filter((x) => x !== id) : [...ids.value, id])
@@ -70,7 +75,7 @@ async function removeSelected() {
 // the mouse for the whole selection (the formation is kept); the settings below go to everyone
 // picked who has a destination.
 const movers = computed(() => selected.value.filter((a) => a.move))
-const movePeds = computed(() => movers.value.filter((a) => a.kind !== 'vehicle'))
+const movePeds = computed(() => movers.value.filter(isPerson))
 const moveCars = computed(() => movers.value.filter((a) => a.kind === 'vehicle'))
 const lead = computed(() => movers.value[0] || null)
 const picking = computed(() => !!session.state.picker && ids.value.includes(session.state.picker))
@@ -79,7 +84,7 @@ const moveSummary = computed(() => {
   if (movers.value.length > 1) return t('move_n', movers.value.length)
   return t('move_sum', Math.round(moveLength(lead.value, project.actors)), moveTime(lead.value, project.actors).toFixed(1))
 })
-const pickDest = () => fetchNui('movePick', { ids: ids.value })
+const pickDest = () => fetchNui('movePick', { ids: movable.value.map((a) => a.id) })
 // only = the actors a setting is for (following the road is for vehicles); default: every mover
 function setMove(patch, throttle, only) {
   const who = only || movers.value
@@ -91,6 +96,15 @@ function setMove(patch, throttle, only) {
 }
 const clearMove = () => fetchNui('actorsMove', { ids: movers.value.map((a) => a.id), clear: true })
 const togglePreview = () => fetchNui(session.state.motion ? 'moveReset' : 'movePreview')
+
+// recorded performance of the current shot ------------------------------------------------------
+const take = computed(() => (project.shot && project.shot.take) || null)
+const recording = computed(() => !!session.state.take)
+const canTake = computed(() => !!project.shot && project.shot.keys.length >= 2 && !session.state.playing && !session.state.preloading)
+const performable = computed(() => !!sel.value && sel.value.kind !== 'prop' && !sel.value.seat && !sel.value.hidden)
+const takeSummary = computed(() => (take.value ? t('take_sum', take.value.len.toFixed(1), take.value.ids.length) : t('take_none')))
+const takeHint = computed(() => (!canTake.value && !recording.value && project.shot && project.shot.keys.length < 2 ? t('take_need_keys') : take.value ? t('take_hint_on') : t('take_hint')))
+const record = (mode) => fetchNui('takeRecord', { mode, id: mode === 'perform' && sel.value ? sel.value.id : undefined })
 
 // in the picture or not; seats in a vehicle actor ---------------------------------------------
 const allHidden = computed(() => selected.value.length > 0 && selected.value.every((a) => a.hidden))
@@ -148,7 +162,7 @@ function playCustom() {
 const shared = ref([])
 const pairScale = ref(1)
 runLookup('shared', '', shared)
-const picked = computed(() => ids.value.map((id) => project.actors.find((a) => a.id === id)).filter((a) => a && a.kind !== 'vehicle'))
+const picked = computed(() => ids.value.map((id) => project.actors.find((a) => a.id === id)).filter((a) => a && isPerson(a)))
 const half = (a, c) => !!a.anim && a.anim.dict === c.dict && a.anim.name === c.name
 const pairOn = (s) => {
   const [x, y] = picked.value
@@ -159,7 +173,7 @@ const playShared = (s) => fetchNui('actorsPair', { ids: picked.value.map((a) => 
 
 const current = computed(() => {
   const a = sel.value
-  if (!a || a.kind === 'vehicle') return ''
+  if (!a || !isPerson(a)) return ''
   const known = emotes.value.find((e) => does(a, e))
   if (known) return known.label
   if (a.anim) return a.anim.dict + ' / ' + a.anim.name
@@ -174,9 +188,11 @@ const current = computed(() => {
       <div class="pill-group">
         <button :class="{ on: addKind === 'ped' }" @click="addKind = 'ped'">{{ t('ped') }}</button>
         <button :class="{ on: addKind === 'vehicle' }" @click="addKind = 'vehicle'">{{ t('vehicle') }}</button>
+        <button :class="{ on: addKind === 'prop' }" @click="addKind = 'prop'">{{ t('prop') }}</button>
       </div>
       <UiToggle v-if="addKind === 'vehicle'" v-model="useMyCar" :label="t('use_my_car')" />
       <input v-model="query" class="cine-input" :placeholder="t('search')" />
+      <span v-if="addKind === 'prop'" class="mini">{{ t('prop_search_hint') }}</span>
       <div class="picker-list">
         <div v-for="m in results" :key="m.name || m" class="item" @click="!full && add(addKind, m.name || m)">
           <span class="t">{{ m.label || m }}</span><span v-if="m.label" class="s">{{ m.name }}</span><Icon name="plus" :size="12" />
@@ -210,6 +226,21 @@ const current = computed(() => {
       </template>
     </div>
 
+    <div v-if="project.shot && project.actors.length" class="blk">
+      <div class="blk-head">{{ t('take') }}<span class="v">{{ takeSummary }}</span></div>
+      <div v-if="recording" class="row wrap">
+        <button class="ui-btn small danger" @click="fetchNui('takeStop')"><Icon name="stop" :size="10" />{{ t('take_stop') }}</button>
+      </div>
+      <div v-else class="row wrap">
+        <button class="ui-btn small accent" :disabled="!canTake" :title="t('take_tip_actors')" @click="record('actors')"><Icon name="record" :size="10" />{{ t('take_actors') }}</button>
+        <button class="ui-btn small ghost" :disabled="!canTake || !performable" :title="t('take_tip_perform')" @click="record('perform')">{{ t('take_perform') }}</button>
+        <button class="ui-btn small ghost" :disabled="!canTake || full" :title="t('take_tip_world')" @click="record('world')">{{ t('take_world') }}</button>
+        <button v-if="take" class="ui-btn small danger" @click="fetchNui('takeDelete', { id: project.shot.id })"><Icon name="trash" :size="12" />{{ t('take_delete') }}</button>
+      </div>
+      <span class="mini">{{ takeHint }}</span>
+      <span v-if="!recording && canTake && !performable" class="mini">{{ t('take_tip_perform') }}</span>
+    </div>
+
     <div v-if="selected.length" class="blk">
       <div class="blk-head">{{ sel ? sel.name : t('n_selected', selected.length) }}</div>
       <div v-if="sel" class="row wrap">
@@ -227,9 +258,13 @@ const current = computed(() => {
         <button class="ui-btn small danger" @click="removeSelected"><Icon name="trash" :size="12" />{{ t('delete_n', selected.length) }}</button>
       </div>
       <span v-if="!sel" class="mini">{{ t('move_group_hint') }}</span>
+      <template v-if="props.length">
+        <UiToggle :model-value="props.every((a) => a.dyn)" :label="t('prop_dyn')" @update:model-value="setDyn" />
+        <span class="mini">{{ t('prop_dyn_hint') }}</span>
+      </template>
     </div>
 
-    <div v-if="selected.length" class="blk">
+    <div v-if="movable.length" class="blk">
       <div class="blk-head">{{ t('motion') }}<span class="v">{{ moveSummary }}</span></div>
       <div class="row wrap">
         <button class="ui-btn small" :class="picking ? 'accent' : 'ghost'" @click="pickDest"><Icon name="target" :size="12" />{{ movers.length ? t('move_change') : t('move_pick') }}</button>

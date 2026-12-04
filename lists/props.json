@@ -1,0 +1,257 @@
+[
+  {
+    "name": "prop_roadcone02a",
+    "label": "Traffic cone",
+    "label_tr": "Trafik konisi"
+  },
+  {
+    "name": "prop_barrier_work05",
+    "label": "Road works barrier",
+    "label_tr": "Yol çalışması bariyeri"
+  },
+  {
+    "name": "prop_mp_barrier_02b",
+    "label": "Police barrier",
+    "label_tr": "Polis bariyeri"
+  },
+  {
+    "name": "prop_barrier_wat_03a",
+    "label": "Water-filled barrier",
+    "label_tr": "Su dolu bariyer"
+  },
+  {
+    "name": "prop_bin_05a",
+    "label": "Street bin",
+    "label_tr": "Çöp kutusu"
+  },
+  {
+    "name": "prop_dumpster_01a",
+    "label": "Dumpster",
+    "label_tr": "Çöp konteyneri"
+  },
+  {
+    "name": "prop_boxpile_07d",
+    "label": "Pile of boxes",
+    "label_tr": "Koli yığını"
+  },
+  {
+    "name": "prop_box_wood02a_pu",
+    "label": "Wooden crate",
+    "label_tr": "Tahta sandık"
+  },
+  {
+    "name": "prop_cs_cardbox_01",
+    "label": "Cardboard box",
+    "label_tr": "Karton kutu"
+  },
+  {
+    "name": "prop_barrel_02a",
+    "label": "Barrel",
+    "label_tr": "Varil"
+  },
+  {
+    "name": "prop_pallet_01a",
+    "label": "Pallet",
+    "label_tr": "Palet"
+  },
+  {
+    "name": "prop_rub_tyre_01",
+    "label": "Old tyre",
+    "label_tr": "Eski lastik"
+  },
+  {
+    "name": "prop_table_03",
+    "label": "Table",
+    "label_tr": "Masa"
+  },
+  {
+    "name": "prop_chair_01a",
+    "label": "Chair",
+    "label_tr": "Sandalye"
+  },
+  {
+    "name": "prop_bench_01a",
+    "label": "Bench",
+    "label_tr": "Bank"
+  },
+  {
+    "name": "prop_parasol_01",
+    "label": "Parasol",
+    "label_tr": "Şemsiye"
+  },
+  {
+    "name": "prop_bbq_1",
+    "label": "Barbecue",
+    "label_tr": "Mangal"
+  },
+  {
+    "name": "prop_beach_fire",
+    "label": "Camp fire",
+    "label_tr": "Kamp ateşi"
+  },
+  {
+    "name": "prop_skid_tent_01",
+    "label": "Tent",
+    "label_tr": "Çadır"
+  },
+  {
+    "name": "prop_gazebo_01",
+    "label": "Gazebo",
+    "label_tr": "Çardak"
+  },
+  {
+    "name": "prop_worklight_03b",
+    "label": "Work light",
+    "label_tr": "Çalışma lambası"
+  },
+  {
+    "name": "prop_studio_light_02",
+    "label": "Studio light",
+    "label_tr": "Stüdyo ışığı"
+  },
+  {
+    "name": "prop_tv_cam_02",
+    "label": "TV camera",
+    "label_tr": "TV kamerası"
+  },
+  {
+    "name": "prop_generator_01a",
+    "label": "Generator",
+    "label_tr": "Jeneratör"
+  },
+  {
+    "name": "prop_tool_box_04",
+    "label": "Tool box",
+    "label_tr": "Alet çantası"
+  },
+  {
+    "name": "prop_vend_soda_01",
+    "label": "Vending machine",
+    "label_tr": "Otomat"
+  },
+  {
+    "name": "prop_atm_01",
+    "label": "ATM",
+    "label_tr": "ATM"
+  },
+  {
+    "name": "prop_phonebox_01a",
+    "label": "Phone box",
+    "label_tr": "Telefon kulübesi"
+  },
+  {
+    "name": "prop_news_disp_02a",
+    "label": "Newspaper box",
+    "label_tr": "Gazete kutusu"
+  },
+  {
+    "name": "prop_fire_hydrant_1",
+    "label": "Fire hydrant",
+    "label_tr": "Yangın musluğu"
+  },
+  {
+    "name": "prop_streetlight_01",
+    "label": "Street light",
+    "label_tr": "Sokak lambası"
+  },
+  {
+    "name": "prop_container_01a",
+    "label": "Shipping container",
+    "label_tr": "Konteyner"
+  },
+  {
+    "name": "prop_skip_01a",
+    "label": "Skip",
+    "label_tr": "Moloz konteyneri"
+  },
+  {
+    "name": "prop_mp_ramp_01",
+    "label": "Ramp",
+    "label_tr": "Rampa"
+  },
+  {
+    "name": "prop_tyre_wall_01",
+    "label": "Tyre wall",
+    "label_tr": "Lastik duvarı"
+  },
+  {
+    "name": "prop_money_bag_01",
+    "label": "Money bag",
+    "label_tr": "Para çantası"
+  },
+  {
+    "name": "prop_security_case_01",
+    "label": "Security case",
+    "label_tr": "Güvenlik çantası"
+  },
+  {
+    "name": "prop_cash_pile_01",
+    "label": "Pile of cash",
+    "label_tr": "Para yığını"
+  },
+  {
+    "name": "prop_gold_bar",
+    "label": "Gold bar",
+    "label_tr": "Altın külçe"
+  },
+  {
+    "name": "prop_laptop_01a",
+    "label": "Laptop",
+    "label_tr": "Dizüstü bilgisayar"
+  },
+  {
+    "name": "prop_tv_flat_01",
+    "label": "Flat TV",
+    "label_tr": "Düz ekran TV"
+  },
+  {
+    "name": "prop_couch_01",
+    "label": "Couch",
+    "label_tr": "Kanepe"
+  },
+  {
+    "name": "prop_plant_int_01a",
+    "label": "Potted plant",
+    "label_tr": "Saksı bitkisi"
+  },
+  {
+    "name": "prop_flag_us",
+    "label": "Flag",
+    "label_tr": "Bayrak"
+  },
+  {
+    "name": "prop_boombox_01",
+    "label": "Boombox",
+    "label_tr": "Müzik çalar"
+  },
+  {
+    "name": "prop_bskball_01",
+    "label": "Basketball",
+    "label_tr": "Basketbol topu"
+  },
+  {
+    "name": "prop_golf_ball",
+    "label": "Golf ball",
+    "label_tr": "Golf topu"
+  },
+  {
+    "name": "prop_beachball_02",
+    "label": "Beach ball",
+    "label_tr": "Plaj topu"
+  },
+  {
+    "name": "prop_cs_trolley_01",
+    "label": "Shopping trolley",
+    "label_tr": "Alışveriş arabası"
+  },
+  {
+    "name": "prop_wheelchair_01",
+    "label": "Wheelchair",
+    "label_tr": "Tekerlekli sandalye"
+  },
+  {
+    "name": "prop_rub_cardpile_01",
+    "label": "Rubbish pile",
+    "label_tr": "Çöp yığını"
+  }
+]

@@ -17,7 +17,7 @@ const en = {
   letterbox_note: 'Letterbox is drawn by the UI: visible in OBS, not in Rockstar Editor clips.',
   readout: 'Camera', pos: 'Position', rot: 'Rotation',
   // actors
-  add_actor: 'Add actor', ped: 'Ped', vehicle: 'Vehicle', use_my_car: 'Use my car look', search: 'Search...', no_results: 'No results',
+  add_actor: 'Add actor', ped: 'Ped', vehicle: 'Vehicle', prop: 'Prop', use_my_car: 'Use my car look', search: 'Search...', no_results: 'No results',
   clone_me: 'Clone me', show_me: 'Show my own character', show_me_hint: 'It stays frozen where it stands. To stage it, give it an emote or move it, use Clone me.', actors: 'Actors', no_actors: 'No actors yet', place: 'Gizmo', drop_camera: 'Drop at camera', delete: 'Delete',
   anim: 'Animation', anim_dict: 'Dictionary', anim_clip: 'Clip', play_anim: 'Play', clear: 'Clear', none: 'None',
   orbit_this: 'Orbit this', follow_this: 'Follow this',
@@ -173,6 +173,16 @@ const en = {
   shot_fx_hint: 'Looking at an actor: the keyframes move the camera, the actor gives the direction. Fades show in playback and screen capture.',
   play_all: 'Play all', play_all_tip: 'Play every shot one after another. Fades make the cuts a dip to black.',
   // staging per shot, hidden, seats
+  // recorded performance
+  take: 'Recorded performance', take_none: 'plays live', take_sum: '{0} s · {1} moving', take_actors: 'Record the actors', take_perform: 'Play it myself', take_world: 'Capture the street',
+  take_delete: 'Delete the recording', take_stop: 'Stop', take_rec: 'REC', take_ready: 'Get ready', take_stop_key: 'Backspace stops the recording',
+  take_hint: 'Without a recording the game steers the actors anew on every play. Record the shot once: after that everyone repeats it exactly, follows the playhead and stands still whenever the shot is not playing.',
+  take_hint_on: 'Everyone follows the playhead and stands still when it stops. After changing a route or a start pose, record again.',
+  take_need_keys: 'A recording runs as long as the shot: give it at least two keyframes first.',
+  take_tip_actors: 'The routes and emotes play once and are recorded.', take_tip_perform: 'Play it myself: pick one actor, then you walk or drive as that actor while the shot runs.',
+  take_tip_world: 'The vehicles and pedestrians near the camera, and the street props something knocked about, become actors that repeat what they did during the shot.',
+  prop_search_hint: 'Type two letters or more to search every prop model of the game.', prop_dyn: 'Can be knocked over',
+  prop_dyn_hint: 'While a performance is recorded the game moves it: a car hits it, it falls, it rolls. The recording replays exactly that. At any other time it stays fixed.',
   own_staging: 'This shot has its own staging', own_staging_hint: 'Where actors stand, go and sit, and who is hidden, now applies to this shot only.',
   hide_actor: 'Hide', show_actor: 'Show', tag_hidden: 'hidden', tag_seat: 'in a vehicle',
   seat: 'Seat in a vehicle', seat_driver: 'Driver', seat_front: 'Front', seat_rear_l: 'Rear left', seat_rear_r: 'Rear right', seat_out: 'Get out',
@@ -203,7 +213,7 @@ const tr = {
   letterbox_note: 'Şeritler arayüzde çizilir: OBS kaydında görünür, Rockstar Editor klibinde görünmez.',
   readout: 'Kamera', pos: 'Konum', rot: 'Dönüş',
   // actors
-  add_actor: 'Aktör ekle', ped: 'Ped', vehicle: 'Araç', use_my_car: 'Aracımın görünümünü kullan', search: 'Ara...', no_results: 'Sonuç yok',
+  add_actor: 'Aktör ekle', ped: 'Ped', vehicle: 'Araç', prop: 'Prop', use_my_car: 'Aracımın görünümünü kullan', search: 'Ara...', no_results: 'Sonuç yok',
   clone_me: 'Beni kopyala', show_me: 'Kendi karakterim görünsün', show_me_hint: 'Durduğu yerde donuk kalır. Yerleştirmek, emote vermek ya da yürütmek için Beni kopyala düğmesini kullan.', actors: 'Aktörler', no_actors: 'Henüz aktör yok', place: 'Gizmo', drop_camera: 'Kameranın yerine koy', delete: 'Sil',
   anim: 'Animasyon', anim_dict: 'Sözlük', anim_clip: 'Klip', play_anim: 'Oynat', clear: 'Temizle', none: 'Yok',
   orbit_this: 'Etrafında dön', follow_this: 'Takip et',
@@ -359,6 +369,16 @@ const tr = {
   shot_fx_hint: 'Aktöre bakarken kamerayı keyframe\'ler taşır, yönü aktör verir. Kararmalar oynatmada ve ekran kaydında görünür.',
   play_all: 'Hepsini oynat', play_all_tip: 'Bütün çekimleri art arda oynatır. Kararmalar kesmeyi siyaha geçişe çevirir.',
   // staging per shot, hidden, seats
+  // recorded performance
+  take: 'Kayıtlı performans', take_none: 'canlı oynuyor', take_sum: '{0} sn · {1} hareketli', take_actors: 'Aktörleri kaydet', take_perform: 'Ben oynayayım', take_world: 'Sokağı yakala',
+  take_delete: 'Kaydı sil', take_stop: 'Durdur', take_rec: 'KAYIT', take_ready: 'Hazırlan', take_stop_key: 'Backspace kaydı durdurur',
+  take_hint: 'Kayıt yokken aktörleri her oynatışta oyun yeniden yönlendirir. Çekimi bir kez kaydet: sonra herkes aynısını tekrarlar, zaman çizgisindeki konumu izler ve çekim oynamıyorken yerinde durur.',
+  take_hint_on: 'Herkes zaman çizgisindeki konumu izler, durunca yerinde kalır. Bir rotayı ya da başlangıç pozunu değiştirdiysen yeniden kaydet.',
+  take_need_keys: 'Kayıt çekim kadar sürer: önce çekime en az iki keyframe ekle.',
+  take_tip_actors: 'Rotalar ve emote\'lar bir kez oynar ve kaydedilir.', take_tip_perform: 'Ben oynayayım: tek bir aktör seç, çekim sürerken o aktör olarak sen yürür ya da sürersin.',
+  take_tip_world: 'Kameranın yakınındaki araçlar, yayalar ve bir şeyin çarpıp savurduğu sokak propları, çekim boyunca yaptıklarını tekrarlayan aktörlere dönüşür.',
+  prop_search_hint: 'Oyundaki tüm prop modellerinde aramak için en az iki harf yaz.', prop_dyn: 'Devrilebilir',
+  prop_dyn_hint: 'Performans kaydedilirken onu oyun hareket ettirir: araç çarpar, devrilir, yuvarlanır. Kayıt tam olarak bunu tekrar oynatır. Diğer zamanlarda yerinde sabit durur.',
   own_staging: 'Bu çekimin kendi düzeni olsun', own_staging_hint: 'Aktörlerin durduğu, gittiği, oturduğu yer ve kimin gizli olduğu artık yalnızca bu çekim için geçerli.',
   hide_actor: 'Gizle', show_actor: 'Göster', tag_hidden: 'gizli', tag_seat: 'araçta',
   seat: 'Araç koltuğu', seat_driver: 'Sürücü', seat_front: 'Ön', seat_rear_l: 'Arka sol', seat_rear_r: 'Arka sağ', seat_out: 'İndir',

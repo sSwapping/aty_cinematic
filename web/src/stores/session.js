@@ -9,7 +9,7 @@ export const useSession = defineStore('session', {
       speed: { min: 0.25, max: 120 },
       dof: { enabled: true, defaults: { near: 0.5, far: 12, strength: 1 } },
       lights: { max: 32, defaults: {} },
-      actors: { max: 12 },
+      actors: { max: 24 },
       timeline: { maxKeys: 200, playheadHz: 20 },
       ratios: [2.39, 2.35, 2.0, 1.85, 1.333],
       weathers: [],
@@ -21,7 +21,7 @@ export const useSession = defineStore('session', {
     state: {
       mode: 'edit', rig: 'free', rigTarget: null, cursor: false, clean: false,
       playing: false, scrub: false, preloading: false, dirty: false, saving: false,
-      shotId: null, projectId: null, gizmo: { active: false }, placer: false, picker: false, motion: false, undo: 0, redo: 0, sequence: false, showPlayer: false, speed: 6, smoothing: 0.2, inertia: 0.15, pathViz: false,
+      shotId: null, projectId: null, gizmo: { active: false }, placer: false, picker: false, motion: false, take: false, undo: 0, redo: 0, sequence: false, showPlayer: false, speed: 6, smoothing: 0.2, inertia: 0.15, pathViz: false,
     },
     cam: {
       pos: [0, 0, 0], rot: [0, 0, 0], fov: 50, speed: 6,

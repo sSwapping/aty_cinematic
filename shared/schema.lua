@@ -55,6 +55,12 @@ local function ident(v, maxLen)
 end
 S.Ident = ident
 
+--- Whether an actor is a person (a ped, or the clone of the user): it walks, sits, plays emotes.
+--- The others are things: a vehicle, a prop.
+function S.IsPed(a)
+    return a.kind == 'ped' or a.kind == 'clone'
+end
+
 function S.Vec3(v, def)
     if type(v) ~= 'table' then return def end
     local x, y, z = v[1], v[2], v[3]
@@ -170,6 +176,7 @@ end
 --- How an actor moves during a shot (Config.Motion). pts = the points it passes, the last one is
 --- its destination; a move without a point is no move.
 function S.Move(raw, kind)
+    if kind == 'prop' then return nil end     -- a prop goes nowhere by itself
     if type(raw) ~= 'table' or type(raw.pts) ~= 'table' then return nil end
     local pts = {}
     for i = 1, #raw.pts do
@@ -220,7 +227,7 @@ function S.Layout(raw, kinds)
                 local kind = kinds and kinds[id] or nil
                 out[id] = {
                     pos = pos, rot = S.Vec3(v.rot, { 0.0, 0.0, 0.0 }), hidden = v.hidden == true or nil,
-                    move = S.Move(v.move, kind), seat = (kind ~= 'vehicle') and S.Seat(v.seat) or nil,
+                    move = S.Move(v.move, kind), seat = (kind ~= 'vehicle' and kind ~= 'prop') and S.Seat(v.seat) or nil,
                 }
                 n = n + 1
             end
@@ -229,9 +236,72 @@ function S.Layout(raw, kinds)
     return out
 end
 
+--- How a captured pedestrian is dressed: c = drawable, texture of the 12 components (24 numbers),
+--- p = index, texture of the props 0, 1, 2, 6, 7 (10 numbers, index -1 = none).
+function S.Look(raw)
+    if type(raw) ~= 'table' or type(raw.c) ~= 'table' then return nil end
+    local c, p = {}, {}
+    local rp = type(raw.p) == 'table' and raw.p or {}
+    for i = 1, 24 do c[i] = math.floor(S.Num(raw.c[i], 0, 1023, 0)) end
+    for i = 1, 10 do p[i] = math.floor(S.Num(rp[i], -1, 1023, i % 2 == 1 and -1 or 0)) end
+    return { c = c, p = p }
+end
+
+--- What a shot knows about its recording: which one, how long, whose poses it holds. The poses
+--- themselves are a document of their own (S.Take), never part of the project.
+function S.TakeRef(raw)
+    if type(raw) ~= 'table' then return nil end
+    local id = S.Id(raw.id)
+    if not id then return nil end
+    local ids = {}
+    if type(raw.ids) == 'table' then
+        for i = 1, math.min(#raw.ids, Config.Actors.Max) do
+            local a = S.Id(raw.ids[i])
+            if a then ids[#ids + 1] = a end
+        end
+    end
+    return { id = id, len = S.Num(raw.len, 0.0, Config.Take.MaxSeconds, 0.0), ids = ids }
+end
+
+--- Numbers per sample of a track. vehicle: x y z, pitch roll yaw, steering angle.
+--- ped: x y z, heading, gait (0 stands, 1 walks, 2 runs, 3 sprints, 4 plays its emote), in a vehicle (1 / 0).
+--- prop: x y z, pitch roll yaw.
+S.TakeStride = { vehicle = 7, ped = 6, prop = 6 }
+
+--- A recording: { v, id, hz, len, tracks = { [actor id] = { kind, s = flat numbers } } }.
+--- Sample i of a track is the pose at second i / hz. Returns the rebuilt document or nil.
+function S.Take(raw)
+    if type(raw) ~= 'table' or type(raw.tracks) ~= 'table' then return nil end
+    local id = S.Id(raw.id)
+    if not id then return nil end
+    local hz = math.floor(S.Num(raw.hz, 5, 60, Config.Take.Hz))
+    local maxN = math.floor(Config.Take.MaxSeconds * hz) + 2
+    local tracks, count = {}, 0
+    for aid, tr in pairs(raw.tracks) do
+        if count >= Config.Actors.Max then break end
+        local kind = type(tr) == 'table' and oneOf(tr.kind, { 'vehicle', 'ped', 'prop' }, nil) or nil
+        if S.Id(aid) and kind and type(tr.s) == 'table' then
+            local stride = S.TakeStride[kind]
+            local n = math.min(#tr.s // stride, maxN)
+            if n >= 2 then
+                local s = {}
+                for i = 1, n * stride do
+                    local v = tr.s[i]
+                    if not isNum(v) or v > 100000.0 or v < -100000.0 then v = 0.0 end
+                    s[i] = v
+                end
+                tracks[aid] = { kind = kind, s = s }
+                count = count + 1
+            end
+        end
+    end
+    if count == 0 then return nil end
+    return { v = 1, id = id, hz = hz, len = S.Num(raw.len, 0.0, Config.Take.MaxSeconds, 0.0), tracks = tracks }
+end
+
 function S.Actor(raw, fallbackId)
     if type(raw) ~= 'table' then return nil end
-    local kind = oneOf(raw.kind, { 'ped', 'vehicle', 'clone' }, nil)
+    local kind = oneOf(raw.kind, { 'ped', 'vehicle', 'clone', 'prop' }, nil)
     if not kind then return nil end
     local pos = S.Vec3(raw.pos, nil)
     if not pos then return nil end
@@ -246,7 +316,7 @@ function S.Actor(raw, fallbackId)
         if ok and enc and #enc <= 16384 then props = raw.props end
     end
     local anim = nil
-    if type(raw.anim) == 'table' then
+    if kind ~= 'prop' and type(raw.anim) == 'table' then
         local dict, name = ident(raw.anim.dict, 80), ident(raw.anim.name, 80)
         if dict and name then
             anim = { dict = dict, name = name, flag = math.floor(S.Num(raw.anim.flag, 0, 65535, 1)) }
@@ -262,12 +332,14 @@ function S.Actor(raw, fallbackId)
         pos = pos,
         rot = rot,
         anim = anim,
-        scenario = (type(raw.scenario) == 'string') and ident(raw.scenario, 64) or nil,
+        scenario = (kind ~= 'prop' and type(raw.scenario) == 'string') and ident(raw.scenario, 64) or nil,
         scene = S.Id(raw.scene), -- the placed scene this actor belongs to (nil = added by hand)
-        pair = S.Id(raw.pair),   -- the other actor of a two-person emote (hug, handshake)
+        pair = (kind ~= 'prop') and S.Id(raw.pair) or nil,   -- the other actor of a two-person emote (hug, handshake)
         move = S.Move(raw.move, kind),
-        seat = (kind ~= 'vehicle') and S.Seat(raw.seat) or nil,  -- sits in this vehicle actor
+        seat = (kind ~= 'vehicle' and kind ~= 'prop') and S.Seat(raw.seat) or nil,  -- sits in this vehicle actor
+        dyn = (kind == 'prop' and raw.dyn == true) or nil,       -- a prop the game's physics may move while a shot is recorded
         hidden = raw.hidden == true or nil,                       -- not in the picture
+        look = (kind == 'ped') and S.Look(raw.look) or nil,       -- clothes of a captured pedestrian
     }
 end
 
@@ -338,6 +410,7 @@ function S.Shot(raw, weatherSet, fallbackId)
         fadeIn = S.Num(raw.fadeIn, 0.0, Config.Fade.Max, 0.0),  -- seconds from black at the start
         fadeOut = S.Num(raw.fadeOut, 0.0, Config.Fade.Max, 0.0), -- ... and to black at the end
         layout = S.Layout(raw.layout, nil),                     -- the shot's own staging (nil = the common one)
+        take = S.TakeRef(raw.take),                             -- its recorded performance (nil = plays live)
     }
     if type(raw.keys) == 'table' then
         local used = {}

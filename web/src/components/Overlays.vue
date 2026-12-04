@@ -1,5 +1,5 @@
 <script setup>
-// Letterbox bars, editor-only frame guides, help card, gizmo hint.
+// Letterbox bars, editor-only frame guides, help card, gizmo hint, recording badge.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSession } from '@/stores/session'
 import { useProject } from '@/stores/project'
@@ -21,6 +21,8 @@ const ratio = computed(() => (project.doc && project.doc.settings.letterbox) || 
 const barH = computed(() => Math.max(0, (vh.value - vw.value / ratio.value) / 2))
 const clean = computed(() => session.state.clean)
 const gizmo = computed(() => session.state.gizmo || { active: false })
+// a performance is being recorded: shown in the clean view too (the user plays an actor there)
+const take = computed(() => session.state.take || null)
 
 // Framing guides: everything is drawn inside the frame that will survive (crop frame, else the
 // cinema bars, else the whole screen).
@@ -168,7 +170,18 @@ onBeforeUnmount(() => clearTimeout(cleanTimer))
     <button class="ui-btn small accent" @click="hideGuide">{{ t('guide_hide') }}</button>
   </div>
 
+  <div v-if="take" class="take-badge glass ui-blocking">
+    <template v-if="take.phase === 'countdown'">
+      <b class="count">{{ take.count || '' }}</b><span>{{ t('take_ready') }}</span>
+    </template>
+    <template v-else>
+      <i class="dot" /><b>{{ t('take_rec') }}</b>
+      <span v-if="take.mode === 'perform'" class="mini">{{ t('take_stop_key') }}</span>
+      <button v-else class="ui-btn small danger" @click="fetchNui('takeStop')">{{ t('take_stop') }}</button>
+    </template>
+  </div>
+
   <transition name="fade">
-    <div v-if="cleanHint" class="clean-hint glass">{{ t('clean_hint') }}</div>
+    <div v-if="cleanHint && !take" class="clean-hint glass">{{ t('clean_hint') }}</div>
   </transition>
 </template>
